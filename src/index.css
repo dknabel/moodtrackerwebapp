@@ -39,6 +39,17 @@
 }
 
 @layer base {
+  /* iOS draws these in its own style, which is wider than the space they are given. */
+  input[type='time'],
+  input[type='date'] {
+    appearance: none;
+    min-width: 0;
+  }
+
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
   body {
     background-color: var(--ground);
     color: var(--ink);
