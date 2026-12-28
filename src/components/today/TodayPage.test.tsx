@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { format } from 'date-fns'
@@ -29,6 +29,11 @@ vi.mock('../../hooks/useFields', () => ({
 vi.mock('../../hooks/useFieldValues', () => ({
   useFieldValues: vi.fn(() => ({ values: { f1: 7 }, loading: false, error: null, saveAll: mockSaveAll })),
 }))
+const desktop = vi.hoisted(() => ({ on: false }))
+vi.mock('../../hooks/useIsDesktop', () => ({ useIsDesktop: () => desktop.on }))
+const useFieldValuesBulk = vi.hoisted(() => vi.fn())
+vi.mock('../../hooks/useFieldValuesBulk', () => ({ useFieldValuesBulk }))
+useFieldValuesBulk.mockReturnValue({ values: [], loading: false, error: null })
 vi.mock('../../hooks/useMedications', () => ({
   useMedications: () => ({ medications: [], loading: false, error: null }),
 }))
@@ -77,6 +82,17 @@ describe('TodayPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(mockSaveAll).toHaveBeenCalledWith({ f1: null, f2: null })
+  })
+
+  it('loads the year only on a wide screen, and shows the mood being picked', () => {
+    renderPage()
+    expect(useFieldValuesBulk).not.toHaveBeenCalled()
+    cleanup()
+    desktop.on = true
+    renderPage()
+    desktop.on = false
+    expect(useFieldValuesBulk).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'f1')
+    expect(screen.getByRole('img', { name: /1 day with a mood, average 7.0/ })).toBeInTheDocument()
   })
 
   it('still works when nothing can stand for mood', () => {

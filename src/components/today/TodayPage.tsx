@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useDailyLog } from '../../hooks/useDailyLog'
 import { useFields } from '../../hooks/useFields'
 import { useFieldValues } from '../../hooks/useFieldValues'
+import { useIsDesktop } from '../../hooks/useIsDesktop'
 import { useMedications } from '../../hooks/useMedications'
 import { useTheme } from '../../hooks/useTheme'
 import type { CustomField, DailyLog, DailyLogUpdate, FieldAnswer, FieldValueData } from '../../lib/database.types'
@@ -22,6 +23,7 @@ import { MedsRow } from './MedsRow'
 import { MoodPicker } from './MoodPicker'
 import { SaveNotice } from './SaveNotice'
 import { SleepControl } from './SleepControl'
+import { YearAside } from './YearAside'
 
 function todayStr() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -175,6 +177,7 @@ function LogForm({ date, fields, initial, save, saveValues, renderMeds, onEditFi
   const [saveError, setSaveError] = useState<string | null>(null)
   const [openRow, setOpenRow] = useState<string | null>(null)
   const { isDark } = useTheme()
+  const isDesktop = useIsDesktop()
 
   const formRef = useRef(form)
   const dirtyRef = useRef(false)
@@ -258,7 +261,8 @@ function LogForm({ date, fields, initial, save, saveValues, renderMeds, onEditFi
   })
 
   return (
-    <div className="desk:max-w-[440px]">
+    <div className="desk:grid desk:grid-cols-[440px_minmax(0,1fr)] desk:gap-14">
+      <div>
       <header
         style={moodLook}
         className={`px-5 pb-6 pt-2 transition-colors duration-300 ${moodLook ? 'mood-fill' : ''}`}
@@ -330,6 +334,8 @@ function LogForm({ date, fields, initial, save, saveValues, renderMeds, onEditFi
         </button>
       </div>
 
+      </div>
+      {isDesktop && moodField && <YearAside moodField={moodField} date={date} mood={mood} />}
       {status === 'error' && <SaveNotice error={saveError} onRetry={runSave} />}
     </div>
   )

@@ -15,7 +15,7 @@ export function TabNav() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ground pb-[env(safe-area-inset-bottom)] desk:static desk:border-b desk:border-t-0 desk:pb-0">
-      <div className="mx-auto flex max-w-[640px] items-center px-5 desk:max-w-[1160px] desk:px-7">
+      <div className="mx-auto flex max-w-[640px] items-center px-5 desk:max-w-[1160px]">
         <nav aria-label="Pages" className="flex flex-1 justify-between desk:justify-start desk:gap-8">
           {tabs.map(({ to, label }) => (
             <Link
