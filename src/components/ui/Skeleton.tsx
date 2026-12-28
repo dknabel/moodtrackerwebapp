@@ -1,8 +1,3 @@
 export function Skeleton({ className = '' }: { className?: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`animate-pulse rounded-xl bg-surface ${className}`}
-    />
-  )
+  return <div aria-hidden="true" className={`animate-pulse bg-line/60 ${className}`} />
 }

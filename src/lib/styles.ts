@@ -1,12 +1,25 @@
-export const focusRing =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal'
-
 export const btnPrimary =
-  'bg-signal text-bg rounded-full px-4 py-2 text-sm font-medium transition-shadow duration-200 animate-breathe hover:glow-signal disabled:opacity-40 disabled:animate-none'
+  'min-h-11 rounded-md bg-ink px-5 text-base font-semibold text-ground disabled:opacity-45'
 
 export const btnSecondary =
-  'border border-line text-ink rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 hover:border-ink disabled:opacity-40'
+  'min-h-11 rounded-md border border-line bg-panel px-5 text-base text-ink disabled:opacity-45'
 
-export const linkText = 'text-signal font-medium'
+export const linkText = 'underline underline-offset-4 text-ink'
 
-export const eyebrow = 'meta-label'
+/** Quiet text button, for clearing, cancelling and similar. */
+export const btnQuiet = 'min-h-11 text-[15px] text-muted underline underline-offset-4'
+
+/** A choice in a group; pair with aria-pressed. */
+export const choice =
+  'min-h-11 rounded-md border border-line bg-panel px-3.5 text-base text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-ground'
+
+export const input =
+  'min-h-11 w-full rounded-md border border-line bg-panel px-3 py-2 text-base text-ink placeholder:text-muted'
+
+export const pageTitle = 'text-[30px] font-semibold leading-tight tracking-[-0.02em] text-ink'
+
+export const sectionTitle = 'text-[21px] font-semibold leading-snug tracking-[-0.01em] text-ink'
+
+/* Used by screens not rebuilt yet. */
+export const focusRing = ''
+export const eyebrow = sectionTitle
