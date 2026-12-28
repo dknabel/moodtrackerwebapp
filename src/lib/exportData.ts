@@ -1,4 +1,5 @@
 import { format, subDays } from 'date-fns'
+import { fetchAllRows } from './fetchAll'
 import { supabase } from './supabase'
 import type { CustomField, DailyLog, FieldValue, Medication, MedicationLog } from './database.types'
 
@@ -15,37 +16,29 @@ export interface ExportData {
 export async function fetchExportData(range: ExportRange): Promise<ExportData> {
   const today = format(new Date(), 'yyyy-MM-dd')
 
-  let logsQuery = supabase
-    .from('daily_logs')
-    .select('*')
-    .lte('date', today)
-    .order('date', { ascending: false })
-  let medLogsQuery = supabase
-    .from('medication_logs')
-    .select('*')
-    .lte('date', today)
-  let valuesQuery = supabase
-    .from('field_values')
-    .select('*')
-    .lte('date', today)
+  const from = range === 'all'
+    ? null
+    : format(subDays(new Date(), range === '30' ? 30 : 90), 'yyyy-MM-dd')
 
-  if (range !== 'all') {
-    const from = format(subDays(new Date(), range === '30' ? 30 : 90), 'yyyy-MM-dd')
-    logsQuery = logsQuery.gte('date', from)
-    medLogsQuery = medLogsQuery.gte('date', from)
-    valuesQuery = valuesQuery.gte('date', from)
-  }
+  const history = <T>(table: string, newestFirst = false) =>
+    fetchAllRows<T>((start, end) => {
+      const query = supabase.from(table).select('*', { count: 'exact' }).lte('date', today)
+      return (from ? query.gte('date', from) : query)
+        .order('date', { ascending: !newestFirst })
+        .order('id')
+        .range(start, end)
+    })
 
   const [logsRes, medsRes, medLogsRes, fieldsRes, valuesRes] = await Promise.all([
-    logsQuery,
+    history<DailyLog>('daily_logs', true),
     supabase
       .from('medications')
       .select('*')
       .eq('active', true)
       .order('created_at', { ascending: true }),
-    medLogsQuery,
+    history<MedicationLog>('medication_logs'),
     supabase.from('custom_fields').select('*').order('sort_order', { ascending: true }),
-    valuesQuery,
+    history<FieldValue>('field_values'),
   ])
 
   const error =

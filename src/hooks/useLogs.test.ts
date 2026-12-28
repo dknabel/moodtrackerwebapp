@@ -7,7 +7,8 @@ const mockLogs = [
   { id: '2', date: '2026-06-19', mood_rating: 8, exercised: false, sleep_hours: 8 },
 ]
 
-const mockOrder = vi.fn().mockResolvedValue({ data: mockLogs, error: null })
+const mockRange = vi.fn().mockResolvedValue({ data: mockLogs, error: null, count: 2 })
+const mockOrder = vi.fn(() => ({ order: () => ({ range: mockRange }) }))
 const mockLte = vi.fn(() => ({ order: mockOrder }))
 const mockGte = vi.fn(() => ({ lte: mockLte }))
 const mockSelect = vi.fn(() => ({ gte: mockGte }))
@@ -29,7 +30,7 @@ describe('useLogs', () => {
   })
 
   it('returns empty array when no logs exist', async () => {
-    mockOrder.mockResolvedValueOnce({ data: null, error: null })
+    mockRange.mockResolvedValueOnce({ data: null, error: null, count: 0 })
     const { result } = renderHook(() => useLogs('2026-06-01', '2026-06-10'))
 
     await waitFor(() => expect(result.current.loading).toBe(false))

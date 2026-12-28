@@ -7,7 +7,8 @@ const logs = [
   { id: 'l2', user_id: 'u1', date: '2026-06-02', medication_id: 'm1', taken: false, taken_at: null, created_at: '' },
 ]
 
-const mockLte = vi.fn().mockResolvedValue({ data: logs, error: null })
+const mockRange = vi.fn().mockResolvedValue({ data: logs, error: null, count: 2 })
+const mockLte = vi.fn(() => ({ order: () => ({ order: () => ({ range: mockRange }) }) }))
 const mockGte = vi.fn(() => ({ lte: mockLte }))
 const mockSelect = vi.fn(() => ({ gte: mockGte }))
 
@@ -25,7 +26,7 @@ describe('useMedicationLogsBulk', () => {
   })
 
   it('returns empty array when no logs exist', async () => {
-    mockLte.mockResolvedValueOnce({ data: null, error: null })
+    mockRange.mockResolvedValueOnce({ data: null, error: null, count: 0 })
     const { result } = renderHook(() => useMedicationLogsBulk('2026-06-01', '2026-06-30'))
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.logs).toEqual([])

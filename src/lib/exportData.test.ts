@@ -4,6 +4,7 @@ import { fetchExportData } from './exportData'
 interface MockResponse {
   data: unknown[] | null
   error: { message: string } | null
+  count?: number
 }
 
 const { responses, queries } = vi.hoisted(() => ({
@@ -20,7 +21,8 @@ vi.mock('./supabase', () => ({
         gte: vi.fn(() => q),
         lte: vi.fn(() => q),
         order: vi.fn(() => q),
-        then: (resolve: (r: MockResponse) => void) => resolve(responses[table]),
+        range: vi.fn(() => q),
+        then: (resolve: (r: MockResponse) => void) => resolve({ count: responses[table].data?.length ?? 0, ...responses[table] }),
       }
       queries[table] = q
       return q
