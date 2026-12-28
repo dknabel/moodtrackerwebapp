@@ -23,6 +23,9 @@ const mockOrder = vi.fn().mockResolvedValue({ data: [med1], error: null })
 const mockEqForFetch = vi.fn(() => ({ order: mockOrder }))
 const mockSelectForFetch = vi.fn(() => ({ eq: mockEqForFetch }))
 
+const mockRefresh = vi.fn().mockResolvedValue(undefined)
+vi.mock('./useNotificationSync', () => ({ refreshNotifications: () => mockRefresh() }))
+
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: vi.fn(() => ({
@@ -129,5 +132,32 @@ describe('useMedications', () => {
 
     expect(returned).toBeNull()
     expect(result.current.medications).toEqual([updated])
+  })
+})
+
+describe('the phone\'s schedule', () => {
+  const draft = { name: 'Lithium', dose: '300mg', scheduled_time: '08:00' }
+
+  it('is refreshed when a medication is renamed or removed, since reminders name it', async () => {
+    mockUpdateSingle.mockResolvedValue({ data: med1, error: null })
+    const { result } = renderHook(() => useMedications())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.updateMedication('m1', draft) })
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+    await act(async () => { await result.current.deactivateMedication('m1') })
+    expect(mockRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('is left alone when a change is not saved', async () => {
+    const error = { message: 'offline' }
+    mockUpdateSingle.mockResolvedValue({ data: null, error })
+    updateEqResponse = { data: null, error }
+    const { result } = renderHook(() => useMedications())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => {
+      await result.current.updateMedication('m1', draft)
+      await result.current.deactivateMedication('m1')
+    })
+    expect(mockRefresh).not.toHaveBeenCalled()
   })
 })

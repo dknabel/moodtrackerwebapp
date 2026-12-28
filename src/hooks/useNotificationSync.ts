@@ -29,23 +29,51 @@ export function buildScheduledReminders(reminders: Reminder[], medications: Medi
 }
 
 async function reconcile(): Promise<void> {
-  const [{ data: reminders }, { data: medications }] = await Promise.all([
+  const [reminders, medications] = await Promise.all([
     supabase.from('reminders').select('*'),
     supabase.from('medications').select('*').eq('active', true),
   ])
-  await syncScheduledNotifications(buildScheduledReminders(reminders ?? [], medications ?? []))
+  // A failed load is not an empty list: keep what the phone already has scheduled.
+  if (reminders.error || medications.error) return
+  await syncScheduledNotifications(buildScheduledReminders(reminders.data ?? [], medications.data ?? []))
+}
+
+let running: Promise<void> | null = null
+let runAgain = false
+
+async function reconcileUntilCurrent(): Promise<void> {
+  do {
+    runAgain = false
+    try {
+      await reconcile()
+    } catch (error) {
+      console.error('Could not update scheduled notifications', error)
+    }
+  } while (runAgain)
+  running = null
+}
+
+/**
+ * Makes the phone's scheduled notifications match the saved reminders. Each pass cancels and
+ * reschedules everything, so passes never overlap; a call during one adds a final fresh pass.
+ */
+export function refreshNotifications(): Promise<void> {
+  if (!isNativePlatform()) return Promise.resolve()
+  if (running) runAgain = true
+  else running = reconcileUntilCurrent()
+  return running
 }
 
 export function useNotificationSync(): void {
   useEffect(() => {
     if (!isNativePlatform()) return
 
-    void reconcile()
+    void refreshNotifications()
 
     let listener: { remove: () => void } | null = null
     void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) return
-      void reconcile()
+      void refreshNotifications()
     }).then(handle => {
       listener = handle
     })

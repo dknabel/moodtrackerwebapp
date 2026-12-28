@@ -29,8 +29,9 @@ const med: Medication = {
   scheduled_time: '08:00', active: true, created_at: '',
 }
 
-let remindersResponse: { data: Reminder[] | null }
-let medicationsResponse: { data: Medication[] | null }
+type Failure = { message: string } | null
+let remindersResponse: { data: Reminder[] | null; error?: Failure }
+let medicationsResponse: { data: Medication[] | null; error?: Failure }
 const mockRemindersSelect = vi.fn(() => Promise.resolve(remindersResponse))
 const mockMedicationsEq = vi.fn(() => Promise.resolve(medicationsResponse))
 const mockMedicationsSelect = vi.fn(() => ({ eq: mockMedicationsEq }))
@@ -122,5 +123,44 @@ describe('useNotificationSync', () => {
 
     await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2))
     expect(mockSync).toHaveBeenLastCalledWith([])
+  })
+})
+
+describe('refreshNotifications', () => {
+  it.each(['reminders', 'medications'])('leaves the phone\'s schedule alone when %s cannot be loaded', async table => {
+    const failed = { data: null, error: { message: 'offline' } }
+    if (table === 'reminders') remindersResponse = failed
+    else medicationsResponse = failed
+    const { refreshNotifications } = await import('./useNotificationSync')
+    await refreshNotifications()
+    expect(mockFrom).toHaveBeenCalled()
+    expect(mockSync).not.toHaveBeenCalled()
+  })
+
+  it('never runs two at once, and finishes with the newest reminders', async () => {
+    const { refreshNotifications } = await import('./useNotificationSync')
+    let finishFirst = () => {}
+    mockSync.mockImplementationOnce(() => new Promise<void>(resolve => { finishFirst = resolve }))
+    const first = refreshNotifications()
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1))
+
+    remindersResponse = { data: [{ ...dailyReminder, time: '07:15' }] }
+    const second = refreshNotifications()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(mockSync).toHaveBeenCalledTimes(1)
+
+    finishFirst()
+    await Promise.all([first, second])
+    expect(mockSync).toHaveBeenCalledTimes(2)
+    expect(mockSync).toHaveBeenLastCalledWith([expect.objectContaining({ time: '07:15' })])
+  })
+
+  it('still works after the phone refuses one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { refreshNotifications } = await import('./useNotificationSync')
+    mockSync.mockRejectedValueOnce(new Error('not allowed'))
+    await expect(refreshNotifications()).resolves.toBeUndefined()
+    await refreshNotifications()
+    expect(mockSync).toHaveBeenCalledTimes(2)
   })
 })

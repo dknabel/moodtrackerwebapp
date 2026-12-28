@@ -19,6 +19,9 @@ const mockDelete = vi.fn(() => ({ eq: mockDeleteEq }))
 const mockOrder = vi.fn().mockResolvedValue({ data: [reminder1], error: null })
 const mockSelectForFetch = vi.fn(() => ({ order: mockOrder }))
 
+const mockRefresh = vi.fn().mockResolvedValue(undefined)
+vi.mock('./useNotificationSync', () => ({ refreshNotifications: () => mockRefresh() }))
+
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: vi.fn(() => ({
@@ -119,5 +122,41 @@ describe('useReminders', () => {
 
     expect(returned).toBe('RLS violation')
     expect(result.current.reminders).toEqual([reminder1])
+  })
+})
+
+describe('the phone\'s schedule', () => {
+  const draft = { kind: 'daily_log' as const, medication_id: null, time: '21:00', label: null }
+  const load = async () => {
+    const { result } = renderHook(() => useReminders())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(mockRefresh).not.toHaveBeenCalled()
+    return result
+  }
+
+  it('is refreshed once after each saved change', async () => {
+    mockSingle.mockResolvedValue({ data: reminder1, error: null })
+    mockUpdateSingle.mockResolvedValue({ data: reminder1, error: null })
+    const result = await load()
+    await act(async () => { await result.current.addReminder(draft) })
+    expect(mockRefresh).toHaveBeenCalledTimes(1)
+    await act(async () => { await result.current.updateReminder('r1', { time: '20:00' }) })
+    expect(mockRefresh).toHaveBeenCalledTimes(2)
+    await act(async () => { await result.current.deleteReminder('r1') })
+    expect(mockRefresh).toHaveBeenCalledTimes(3)
+  })
+
+  it('is left alone when a change is not saved', async () => {
+    const error = { message: 'offline' }
+    mockSingle.mockResolvedValue({ data: null, error })
+    mockUpdateSingle.mockResolvedValue({ data: null, error })
+    deleteEqResponse = { error }
+    const result = await load()
+    await act(async () => {
+      await result.current.addReminder(draft)
+      await result.current.updateReminder('r1', { time: '20:00' })
+      await result.current.deleteReminder('r1')
+    })
+    expect(mockRefresh).not.toHaveBeenCalled()
   })
 })

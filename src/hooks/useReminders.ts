@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { Reminder, ReminderKind, ReminderUpdate } from '../lib/database.types'
+import { refreshNotifications } from './useNotificationSync'
 import { useSupabaseQuery } from './useSupabaseQuery'
 
 interface NewReminderData {
@@ -29,6 +30,7 @@ export function useReminders() {
       .single()
     if (error) return error.message
     if (inserted) mutate(r => [...(r ?? []), inserted])
+    void refreshNotifications()
     return null
   }
 
@@ -41,6 +43,7 @@ export function useReminders() {
       .single()
     if (error) return error.message
     if (updated) mutate(r => (r ?? []).map(rem => rem.id === id ? updated : rem))
+    void refreshNotifications()
     return null
   }
 
@@ -48,6 +51,7 @@ export function useReminders() {
     const { error } = await supabase.from('reminders').delete().eq('id', id)
     if (error) return error.message
     mutate(r => (r ?? []).filter(rem => rem.id !== id))
+    void refreshNotifications()
     return null
   }
 
