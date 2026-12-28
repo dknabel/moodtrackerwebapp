@@ -47,3 +47,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+/// Keeps the launch screen's background until the page has drawn, instead of plain white or black.
+class MainViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        let background = UIColor(named: "LaunchBackground")
+        webView?.isOpaque = false
+        webView?.backgroundColor = background
+        webView?.scrollView.backgroundColor = background
+    }
+}
