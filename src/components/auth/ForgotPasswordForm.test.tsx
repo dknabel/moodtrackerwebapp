@@ -23,7 +23,7 @@ describe('ForgotPasswordForm', () => {
     vi.mocked(supabase.auth.resetPasswordForEmail).mockResolvedValue({ data: {}, error: null })
 
     render(<ForgotPasswordForm />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'user@example.com')
+    await userEvent.type(screen.getByLabelText('Email'), 'user@example.com')
     await userEvent.click(screen.getByRole('button', { name: /send reset link/i }))
 
     await waitFor(() => {
@@ -42,7 +42,7 @@ describe('ForgotPasswordForm', () => {
     })
 
     render(<ForgotPasswordForm />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'nobody@example.com')
+    await userEvent.type(screen.getByLabelText('Email'), 'nobody@example.com')
     await userEvent.click(screen.getByRole('button', { name: /send reset link/i }))
 
     await waitFor(() => {

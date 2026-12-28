@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { useId, useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { CustomField, FieldConfig, FieldType } from '../../lib/database.types'
 import { isCompatibleTypeChange, validateField, type FieldData } from '../../lib/fields'
-import { useModal } from '../../hooks/useModal'
+import { btnPrimary, btnQuiet, input, linkText } from '../../lib/styles'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { focusRing, btnPrimary } from '../../lib/styles'
+import { LabeledInput } from '../ui/LabeledInput'
+import { Sheet } from '../ui/Sheet'
 
 interface Props {
   fields: CustomField[]
@@ -72,61 +73,85 @@ function toFormValues(f: CustomField): FormValues {
 }
 
 const TYPE_LABELS: Record<FieldType, string> = {
-  slider: 'Slider (rate 1-10)',
+  slider: 'Scale',
   number: 'Number',
-  toggle: 'Yes / No',
-  text: 'Text',
+  toggle: 'Yes or no',
+  text: 'Written note',
   tags: 'Tags',
 }
 
-const inputClass =
-  'border border-line bg-surface text-ink rounded p-2 text-sm'
-
-function ConfigInputs({ values, setValues }: {
+interface FieldFormProps {
   values: FormValues
-  setValues: (updater: (v: FormValues) => FormValues) => void
-}) {
+  onChange: (values: FormValues) => void
+  error: string | null
+  submitLabel: string
+  onSubmit: () => void
+  onCancel: () => void
+  /** Set only when editing something that already exists. */
+  onArchive?: () => void
+}
+
+function FieldForm({ values, onChange, error, submitLabel, onSubmit, onCancel, onArchive }: FieldFormProps) {
+  const typeId = useId()
+  const set = <K extends keyof FormValues>(key: K) => (value: FormValues[K]) => onChange({ ...values, [key]: value })
   return (
-    <>
+    <form
+      onSubmit={e => { e.preventDefault(); onSubmit() }}
+      className="flex flex-col gap-4 border-b border-line pb-5 pt-3"
+    >
+      <LabeledInput label="Name" value={values.name} onChange={set('name')} />
+      <div>
+        <label htmlFor={typeId} className="mb-1.5 block text-[15px] text-muted">Type</label>
+        <select
+          id={typeId}
+          className={input}
+          value={values.type}
+          onChange={e => set('type')(e.target.value as FieldType)}
+        >
+          {(Object.keys(TYPE_LABELS) as FieldType[]).map(t => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
+        </select>
+      </div>
       {values.type === 'slider' && (
-        <div className="flex gap-2">
-          <input
-            type="number" aria-label="Min" className={`${inputClass} w-16`} value={values.min}
-            onChange={e => setValues(v => ({ ...v, min: e.target.value }))}
-          />
-          <input
-            type="number" aria-label="Max" className={`${inputClass} w-16`} value={values.max}
-            onChange={e => setValues(v => ({ ...v, max: e.target.value }))}
-          />
-          <input
-            className={`${inputClass} flex-1 min-w-0`} placeholder="Low label" value={values.lowLabel}
-            onChange={e => setValues(v => ({ ...v, lowLabel: e.target.value }))}
-          />
-          <input
-            className={`${inputClass} flex-1 min-w-0`} placeholder="High label" value={values.highLabel}
-            onChange={e => setValues(v => ({ ...v, highLabel: e.target.value }))}
-          />
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+          <LabeledInput label="Lowest" type="number" value={values.min} onChange={set('min')} />
+          <LabeledInput label="Highest" type="number" value={values.max} onChange={set('max')} />
+          <LabeledInput label="Word for lowest" value={values.lowLabel} placeholder="Low" onChange={set('lowLabel')} />
+          <LabeledInput label="Word for highest" value={values.highLabel} placeholder="High" onChange={set('highLabel')} />
         </div>
       )}
       {values.type === 'number' && (
-        <input
-          className={inputClass} placeholder="Unit (optional, e.g. cups)" value={values.unit}
-          onChange={e => setValues(v => ({ ...v, unit: e.target.value }))}
-        />
+        <LabeledInput label="Unit (optional)" value={values.unit} placeholder="cups" onChange={set('unit')} />
       )}
       {values.type === 'tags' && (
-        <input
-          className={inputClass} placeholder="Options, comma-separated" value={values.options}
-          onChange={e => setValues(v => ({ ...v, options: e.target.value }))}
-        />
+        <LabeledInput label="Tags, separated by commas" value={values.options} placeholder="Work, Family, Rest" onChange={set('options')} />
       )}
-    </>
+      {onArchive && values.type !== 'text' && (
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            checked={values.show_in_charts}
+            onChange={e => set('show_in_charts')(e.target.checked)}
+            className="size-5 accent-ink"
+          />
+          Show in charts
+        </label>
+      )}
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <button type="submit" disabled={!values.name.trim()} className={btnPrimary}>{submitLabel}</button>
+        <button type="button" onClick={onCancel} className={btnQuiet}>Cancel</button>
+        {onArchive && (
+          <button type="button" onClick={onArchive} className={`${btnQuiet} ml-auto !text-danger`}>Archive</button>
+        )}
+      </div>
+    </form>
   )
 }
 
 export function ManageFieldsModal({
   fields, onAdd, onUpdate, onArchive, onReactivate, onDelete, onMove, onClose,
 }: Props) {
+  const [adding, setAdding] = useState(false)
   const [addForm, setAddForm] = useState(EMPTY)
   const [editId, setEditId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState(EMPTY)
@@ -134,12 +159,17 @@ export function ManageFieldsModal({
   const [editError, setEditError] = useState<string | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
-  const dialogRef = useModal(onClose)
 
   const active = fields.filter(f => f.active)
   const archived = fields.filter(f => !f.active)
   const namesExcept = (id: string | null) =>
     fields.filter(f => f.id !== id).map(f => f.name)
+
+  const closeAdd = () => {
+    setAdding(false)
+    setAddForm(EMPTY)
+    setAddError(null)
+  }
 
   const handleAdd = async () => {
     const data: FieldData = { name: addForm.name.trim(), type: addForm.type, config: toConfig(addForm) }
@@ -148,10 +178,11 @@ export function ManageFieldsModal({
     setAddError(null)
     const error = await onAdd(data)
     if (error) { setAddError(error); return }
-    setAddForm(EMPTY)
+    closeAdd()
   }
 
   const startEdit = (f: CustomField) => {
+    closeAdd()
     setEditId(f.id)
     setEditForm(toFormValues(f))
     setEditError(null)
@@ -175,7 +206,7 @@ export function ManageFieldsModal({
     if (original.type !== data.type && !isCompatibleTypeChange(original.type, data.type)) {
       setConfirm({
         title: `Change ${original.name} to ${TYPE_LABELS[data.type]}?`,
-        message: "Past values that don't match the new type will be hidden from charts (they stay in History).",
+        message: "Past values that don't match the new type will be hidden from charts (they stay in your history).",
         confirmLabel: 'Change type',
         action: () => applyEdit(data),
       })
@@ -193,6 +224,7 @@ export function ManageFieldsModal({
         setListError(null)
         const error = await onArchive(f.id)
         if (error) setListError(error)
+        else setEditId(null)
       },
     })
   }
@@ -200,7 +232,7 @@ export function ManageFieldsModal({
   const handleDelete = (f: CustomField) => {
     setConfirm({
       title: `Delete ${f.name} forever?`,
-      message: 'This permanently deletes the field and all of its logged values. This cannot be undone.',
+      message: 'This permanently deletes it and every answer you logged for it. This cannot be undone.',
       confirmLabel: 'Delete forever',
       action: async () => {
         setListError(null)
@@ -216,173 +248,105 @@ export function ManageFieldsModal({
     if (error) setListError(error)
   }
 
+  const handleReactivate = async (f: CustomField) => {
+    setListError(null)
+    const error = await onReactivate(f.id)
+    if (error) setListError(error)
+  }
+
+  const moveClass = 'grid size-11 place-items-center disabled:opacity-30'
+
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end z-50" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="manage-fields-title"
-        className="bg-surface w-full max-h-[80vh] rounded-t-2xl border-t border-x border-line p-6 flex flex-col gap-4 overflow-y-auto"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex justify-between items-center">
-          <h2 id="manage-fields-title" className="font-sans font-medium text-lg text-ink">Manage Fields</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className={`p-2 -m-2 text-faint rounded-lg ${focusRing}`}
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {active.map((f, i) =>
-            editId === f.id ? (
-              <div key={f.id} className="flex flex-col gap-2 p-3 bg-surface border border-line rounded-lg">
-                <input
-                  className={inputClass}
-                  value={editForm.name}
-                  onChange={e => setEditForm(v => ({ ...v, name: e.target.value }))}
-                  placeholder="Name"
-                />
-                <label htmlFor="edit-type" className="text-xs text-faint flex flex-col gap-1">
-                  Type
-                  <select
-                    id="edit-type"
-                    className={inputClass}
-                    value={editForm.type}
-                    onChange={e => setEditForm(v => ({ ...v, type: e.target.value as FieldType }))}
-                  >
-                    {(Object.keys(TYPE_LABELS) as FieldType[]).map(t => (
-                      <option key={t} value={t}>{TYPE_LABELS[t]}</option>
-                    ))}
-                  </select>
-                </label>
-                <ConfigInputs values={editForm} setValues={setEditForm} />
-                <label className="flex items-center gap-2 text-sm text-muted">
-                  <input
-                    type="checkbox"
-                    checked={editForm.show_in_charts}
-                    onChange={e => setEditForm(v => ({ ...v, show_in_charts: e.target.checked }))}
-                    className="w-4 h-4 accent-signal"
-                  />
-                  Show in charts
-                </label>
-                {editError && <p className="text-danger text-xs">{editError}</p>}
-                <div className="flex gap-2">
-                  <button onClick={handleSaveEdit} className={`flex-1 ${btnPrimary}`}>
-                    Save
-                  </button>
-                  <button
-                    onClick={() => setEditId(null)}
-                    className="flex-1 border border-line rounded p-2 text-sm text-muted"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div key={f.id} className="flex items-center justify-between p-3 bg-surface border border-line rounded-lg">
-                <div>
-                  <p className="font-medium text-ink text-sm">{f.name}</p>
-                  <p className="text-xs text-faint">{TYPE_LABELS[f.type]}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      onClick={() => handleMove(f, -1)}
-                      disabled={i === 0}
-                      aria-label={`Move ${f.name} up`}
-                      className={`p-2 -m-1 text-faint disabled:opacity-30 rounded ${focusRing}`}
-                    >
-                      <ChevronUp className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleMove(f, 1)}
-                      disabled={i === active.length - 1}
-                      aria-label={`Move ${f.name} down`}
-                      className={`p-2 -m-1 text-faint disabled:opacity-30 rounded ${focusRing}`}
-                    >
-                      <ChevronDown className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <button onClick={() => startEdit(f)} className={`text-signal text-sm rounded ${focusRing}`}>Edit</button>
-                  <button onClick={() => handleArchive(f)} className={`text-danger text-sm rounded ${focusRing}`}>Archive</button>
-                </div>
-              </div>
-            )
-          )}
-          {listError && <p className="text-danger text-xs">{listError}</p>}
-        </div>
-
-        {archived.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium text-muted">Archived</p>
-            {archived.map(f => (
-              <div key={f.id} className="flex items-center justify-between p-3 bg-surface border border-line rounded-lg opacity-70">
-                <div>
-                  <p className="font-medium text-ink text-sm">{f.name}</p>
-                  <p className="text-xs text-faint">{TYPE_LABELS[f.type]}</p>
-                </div>
-                <div className="flex gap-3">
-                  <button onClick={() => onReactivate(f.id)} className={`text-signal text-sm rounded ${focusRing}`}>Restore</button>
-                  <button onClick={() => handleDelete(f)} className={`text-danger text-sm rounded ${focusRing}`}>Delete forever</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {!editId && (
-        <div className="border-t border-line pt-4 flex flex-col gap-2">
-          <p className="text-sm font-medium text-muted">Add field</p>
-          <input
-            className={inputClass}
-            value={addForm.name}
-            onChange={e => setAddForm(v => ({ ...v, name: e.target.value }))}
-            placeholder="Name (required)"
+    <Sheet title="Edit what you track" onClose={onClose}>
+      {active.map((f, i) =>
+        editId === f.id ? (
+          <FieldForm
+            key={f.id}
+            values={editForm}
+            onChange={setEditForm}
+            error={editError}
+            submitLabel="Save changes"
+            onSubmit={handleSaveEdit}
+            onCancel={() => setEditId(null)}
+            onArchive={() => handleArchive(f)}
           />
-          <label htmlFor="add-type" className="text-xs text-faint flex flex-col gap-1">
-            Type
-            <select
-              id="add-type"
-              className={inputClass}
-              value={addForm.type}
-              onChange={e => setAddForm(v => ({ ...v, type: e.target.value as FieldType }))}
+        ) : (
+          <div key={f.id} className="flex min-h-[60px] items-center border-b border-line">
+            <div className="min-w-0 flex-1 py-2">
+              <p className="break-words font-semibold">{f.name}</p>
+              <p className="text-[15px] text-muted">{TYPE_LABELS[f.type]}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleMove(f, -1)}
+              disabled={i === 0}
+              aria-label={`Move ${f.name} up`}
+              className={moveClass}
             >
-              {(Object.keys(TYPE_LABELS) as FieldType[]).map(t => (
-                <option key={t} value={t}>{TYPE_LABELS[t]}</option>
-              ))}
-            </select>
-          </label>
-          <ConfigInputs values={addForm} setValues={setAddForm} />
-          {addError && <p className="text-danger text-xs">{addError}</p>}
-          <button
-            onClick={handleAdd}
-            disabled={!addForm.name.trim()}
-            className={`w-full ${btnPrimary}`}
-          >
-            Add
-          </button>
-        </div>
-        )}
+              <ChevronUp className="size-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleMove(f, 1)}
+              disabled={i === active.length - 1}
+              aria-label={`Move ${f.name} down`}
+              className={moveClass}
+            >
+              <ChevronDown className="size-5" />
+            </button>
+            <button type="button" onClick={() => startEdit(f)} aria-label={`Edit ${f.name}`} className={`ml-2 min-h-11 ${linkText}`}>
+              Edit
+            </button>
+          </div>
+        )
+      )}
+      {listError && <p role="alert" className="mt-3 text-danger">Couldn't save: {listError}</p>}
 
-        {confirm && (
-          <ConfirmDialog
-            title={confirm.title}
-            message={confirm.message}
-            confirmLabel={confirm.confirmLabel}
-            onConfirm={() => {
-              const { action } = confirm
-              setConfirm(null)
-              void action()
-            }}
-            onCancel={() => setConfirm(null)}
-          />
-        )}
-      </div>
-    </div>
+      {adding ? (
+        <FieldForm
+          values={addForm}
+          onChange={setAddForm}
+          error={addError}
+          submitLabel="Add"
+          onSubmit={() => void handleAdd()}
+          onCancel={closeAdd}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => { setEditId(null); setAdding(true) }}
+          className={`mt-3 min-h-11 ${linkText}`}
+        >
+          Add something to track
+        </button>
+      )}
+
+      {archived.length > 0 && (
+        <section className="pt-6">
+          <h3 className="text-lg font-semibold">Archived</h3>
+          {archived.map(f => (
+            <div key={f.id} className="flex min-h-[60px] flex-wrap items-center gap-x-5 border-b border-line">
+              <p className="min-w-0 flex-1 break-words py-2 text-muted">{f.name}</p>
+              <button type="button" onClick={() => void handleReactivate(f)} className={`min-h-11 ${linkText}`}>Restore</button>
+              <button type="button" onClick={() => handleDelete(f)} className={`${btnQuiet} !text-danger`}>Delete forever</button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {confirm && (
+        <ConfirmDialog
+          title={confirm.title}
+          message={confirm.message}
+          confirmLabel={confirm.confirmLabel}
+          onConfirm={() => {
+            const { action } = confirm
+            setConfirm(null)
+            void action()
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+    </Sheet>
   )
 }

@@ -19,8 +19,8 @@ beforeEach(() => {
 })
 
 async function fillResetForm(password: string, confirm: string) {
-  await userEvent.type(screen.getByPlaceholderText(/^new password$/i), password)
-  await userEvent.type(screen.getByPlaceholderText(/^confirm new password$/i), confirm)
+  await userEvent.type(screen.getByLabelText('New password'), password)
+  await userEvent.type(screen.getByLabelText('Confirm new password'), confirm)
   await userEvent.click(screen.getByRole('button', { name: /update password/i }))
 }
 

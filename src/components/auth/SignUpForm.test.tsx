@@ -19,9 +19,9 @@ beforeEach(() => {
 })
 
 async function fillSignUpForm(email: string, password: string, confirm: string) {
-  await userEvent.type(screen.getByPlaceholderText(/your@email/i), email)
-  await userEvent.type(screen.getByPlaceholderText(/^password$/i), password)
-  await userEvent.type(screen.getByPlaceholderText(/^confirm password$/i), confirm)
+  await userEvent.type(screen.getByLabelText('Email'), email)
+  await userEvent.type(screen.getByLabelText('Password'), password)
+  await userEvent.type(screen.getByLabelText('Confirm password'), confirm)
   await userEvent.click(screen.getByRole('button', { name: /create account/i }))
 }
 

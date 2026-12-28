@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LabeledInput } from '../ui/LabeledInput'
 import { supabase } from '../../lib/supabase'
 import { btnPrimary, linkText } from '../../lib/styles'
 
@@ -22,28 +23,14 @@ export function SignInForm({ onForgotPassword }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 w-full max-w-sm">
-      <input
-        type="email"
-        value={email}
-        onChange={e => setEmail(e.target.value)}
-        placeholder="your@email.com"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
-      <input
-        type="password"
-        value={password}
-        onChange={e => setPassword(e.target.value)}
-        placeholder="Password"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+      <LabeledInput label="Email" type="email" autoComplete="email" required value={email} onChange={setEmail} />
+      <LabeledInput label="Password" type="password" autoComplete="current-password" required value={password} onChange={setPassword} />
       {error && (
         <>
-          <p className="text-danger text-sm">{error}</p>
+          <p role="alert" className="text-danger">{error}</p>
           {error === 'Invalid login credentials' && (
-            <p className="text-muted text-xs text-center">
+            <p className="text-muted">
               Signed up with Google? Use the button above.
             </p>
           )}
@@ -54,12 +41,12 @@ export function SignInForm({ onForgotPassword }: Props) {
         disabled={loading}
         className={`${btnPrimary} w-full`}
       >
-        {loading ? 'Signing in…' : 'Sign in'}
+        {loading ? 'Signing in' : 'Sign in'}
       </button>
       <button
         type="button"
         onClick={onForgotPassword}
-        className={`${linkText} text-sm text-center`}
+        className={`${linkText} min-h-11 self-start`}
       >
         Forgot password?
       </button>

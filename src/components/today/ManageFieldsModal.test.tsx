@@ -37,7 +37,8 @@ describe('ManageFieldsModal', () => {
 
   it('adds a field after validation passes', async () => {
     renderModal()
-    await userEvent.type(screen.getByPlaceholderText('Name (required)'), 'Stress')
+    await userEvent.click(screen.getByRole('button', { name: 'Add something to track' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Stress')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(handlers.onAdd).toHaveBeenCalledWith({
       name: 'Stress', type: 'slider', config: { min: 1, max: 10, lowLabel: '', highLabel: '' },
@@ -46,7 +47,8 @@ describe('ManageFieldsModal', () => {
 
   it('rejects a duplicate name without calling onAdd', async () => {
     renderModal()
-    await userEvent.type(screen.getByPlaceholderText('Name (required)'), 'mood')
+    await userEvent.click(screen.getByRole('button', { name: 'Add something to track' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'mood')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(handlers.onAdd).not.toHaveBeenCalled()
     expect(screen.getByText('A field with this name already exists')).toBeInTheDocument()
@@ -54,9 +56,9 @@ describe('ManageFieldsModal', () => {
 
   it('warns before an incompatible type change and cancels cleanly', async () => {
     renderModal()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Mood' }))
     await userEvent.selectOptions(screen.getByLabelText('Type'), 'text')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     const dialog = screen.getByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(handlers.onUpdate).not.toHaveBeenCalled()
@@ -64,16 +66,17 @@ describe('ManageFieldsModal', () => {
 
   it('applies an incompatible type change after confirming', async () => {
     renderModal()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Mood' }))
     await userEvent.selectOptions(screen.getByLabelText('Type'), 'text')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Change type' }))
     expect(handlers.onUpdate).toHaveBeenCalledWith('f1', expect.objectContaining({ type: 'text' }))
   })
 
   it('archives only after confirming the dialog', async () => {
     renderModal()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Archive' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Mood' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
     expect(handlers.onArchive).not.toHaveBeenCalled()
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Archive' }))
     expect(handlers.onArchive).toHaveBeenCalledWith('f1')
@@ -81,7 +84,8 @@ describe('ManageFieldsModal', () => {
 
   it('does not archive when the dialog is cancelled', async () => {
     renderModal()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Archive' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Mood' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
     expect(handlers.onArchive).not.toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
@@ -101,5 +105,21 @@ describe('ManageFieldsModal', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
     expect(handlers.onDelete).not.toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('is titled for what it does and labels every input', async () => {
+    renderModal()
+    expect(screen.getByRole('dialog', { name: 'Edit what you track' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Mood' }))
+    for (const label of ['Name', 'Type', 'Lowest', 'Highest', 'Word for lowest', 'Word for highest', 'Show in charts']) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    }
+  })
+
+  it('says when restoring fails', async () => {
+    handlers.onReactivate.mockResolvedValueOnce('offline')
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('offline')
   })
 })

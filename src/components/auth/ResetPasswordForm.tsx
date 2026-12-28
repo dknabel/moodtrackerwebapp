@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LabeledInput } from '../ui/LabeledInput'
 import { supabase } from '../../lib/supabase'
 import { btnPrimary } from '../../lib/styles'
 
@@ -37,8 +38,8 @@ export function ResetPasswordForm({ onExpiredLink }: Props) {
 
   if (done) {
     return (
-      <div className="flex flex-col items-center gap-3 max-w-sm text-center">
-        <p className="text-ink text-sm">
+      <div className="flex flex-col gap-4">
+        <p>
           Password updated. You're now signed in.
         </p>
         <button
@@ -53,40 +54,25 @@ export function ResetPasswordForm({ onExpiredLink }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 w-full max-w-sm">
-      <p className="text-muted text-sm text-center">Choose a new password</p>
-      <input
-        type="password"
-        value={password}
-        onChange={e => setPassword(e.target.value)}
-        placeholder="New password"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
-      <input
-        type="password"
-        value={confirm}
-        onChange={e => setConfirm(e.target.value)}
-        placeholder="Confirm new password"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+      <LabeledInput label="New password" type="password" autoComplete="new-password" required value={password} onChange={setPassword} />
+      <LabeledInput label="Confirm new password" type="password" autoComplete="new-password" required value={confirm} onChange={setConfirm} />
       {error === 'link-expired' ? (
-        <p className="text-danger text-sm text-center">
+        <p role="alert" className="text-danger">
           This link has expired.{' '}
           <button type="button" onClick={onExpiredLink} className="underline">
             Request a new one
           </button>
         </p>
       ) : error ? (
-        <p className="text-danger text-sm">{error}</p>
+        <p role="alert" className="text-danger">{error}</p>
       ) : null}
       <button
         type="submit"
         disabled={loading}
         className={`${btnPrimary} w-full`}
       >
-        {loading ? 'Updating…' : 'Update password'}
+        {loading ? 'Updating' : 'Update password'}
       </button>
     </form>
   )

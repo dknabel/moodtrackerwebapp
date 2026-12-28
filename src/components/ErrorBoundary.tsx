@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react'
-import { btnPrimary } from '../lib/styles'
+import { btnPrimary, pageTitle } from '../lib/styles'
 
 interface Props {
   children: ReactNode
@@ -19,9 +19,9 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-ink">Something went wrong.</p>
-          <p className="text-sm text-muted">Your data is safe. Try reloading the app.</p>
+        <div className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col items-start justify-center gap-3 px-5">
+          <h1 className={pageTitle}>Something went wrong</h1>
+          <p className="text-muted">Your data is safe. Try reloading the app.</p>
           <button
             type="button"
             onClick={() => window.location.assign('/')}
