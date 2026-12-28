@@ -35,11 +35,6 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-danger: var(--danger);
-  /* Old names, removed once every screen is rebuilt. */
-  --color-bg: var(--ground);
-  --color-surface: var(--panel);
-  --color-faint: var(--muted);
-  --color-signal: var(--ink);
   --font-sans: 'Familjen Grotesk Variable', -apple-system, 'Segoe UI', sans-serif;
 }
 

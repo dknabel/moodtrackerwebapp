@@ -84,12 +84,12 @@ export function RemindersPage() {
           >
             <ReminderForm
               initial={r}
-                hasMessage
-                submitLabel="Save changes"
-                onSubmit={async draft => couldNotSave(await updateReminder(r.id, draft))}
-                onCancel={() => toggleOpen(r.id)}
-                onDelete={() => setDeleting(r)}
-              />
+              hasMessage
+              submitLabel="Save changes"
+              onSubmit={async draft => couldNotSave(await updateReminder(r.id, draft))}
+              onCancel={() => toggleOpen(r.id)}
+              onDelete={() => setDeleting(r)}
+            />
           </ReminderRow>
         ))}
         {openId === 'new' ? (
@@ -135,13 +135,13 @@ export function RemindersPage() {
               onSwitch={on => void run(!on && existing ? turnOff(existing.id) : existing ? turnOn(existing.id) : add(time.slice(0, 5)))}
             >
               <ReminderForm
-                  initial={{ time, label: null }}
-                  hasMessage={false}
-                  submitLabel={existing ? 'Save changes' : 'Turn on reminder'}
-                  onSubmit={async draft =>
-                    existing ? couldNotSave(await updateReminder(existing.id, { time: draft.time })) : add(draft.time)}
-                  onCancel={() => toggleOpen(med.id)}
-                />
+                initial={{ time, label: null }}
+                hasMessage={false}
+                submitLabel={existing ? 'Save changes' : 'Turn on reminder'}
+                onSubmit={async draft =>
+                  existing ? couldNotSave(await updateReminder(existing.id, { time: draft.time })) : add(draft.time)}
+                onCancel={() => toggleOpen(med.id)}
+              />
             </ReminderRow>
           )
         })}

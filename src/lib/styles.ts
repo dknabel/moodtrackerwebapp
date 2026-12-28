@@ -19,7 +19,3 @@ export const input =
 export const pageTitle = 'text-[30px] font-semibold leading-tight tracking-[-0.02em] text-ink'
 
 export const sectionTitle = 'text-[21px] font-semibold leading-snug tracking-[-0.01em] text-ink'
-
-/* Used by screens not rebuilt yet. */
-export const focusRing = ''
-export const eyebrow = sectionTitle
