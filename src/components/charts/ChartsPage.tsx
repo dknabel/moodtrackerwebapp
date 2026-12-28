@@ -1,198 +1,110 @@
-import { useState, useMemo } from 'react'
-import { format, subDays } from 'date-fns'
-import { useLogs } from '../../hooks/useLogs'
+import { useMemo, useState } from 'react'
 import { useFields } from '../../hooks/useFields'
 import { useFieldValuesBulk } from '../../hooks/useFieldValuesBulk'
-import { useMedications } from '../../hooks/useMedications'
+import { useLogs } from '../../hooks/useLogs'
 import { useMedicationLogsBulk } from '../../hooks/useMedicationLogsBulk'
-import { useTheme } from '../../hooks/useTheme'
+import { useMedications } from '../../hooks/useMedications'
 import { useStreaks } from '../../hooks/useStreaks'
-import type { FieldValue } from '../../lib/database.types'
-import { numericValue } from '../../lib/fields'
+import { yearStart } from '../../lib/blanket'
+import { buildComparisons } from '../../lib/correlations'
+import { findMoodField } from '../../lib/moodScale'
+import { pageTitle } from '../../lib/styles'
+import { buildTracks, countTags, lastDays } from '../../lib/timeline'
+import { Segmented } from '../ui/Segmented'
 import { Skeleton } from '../ui/Skeleton'
-import { Section } from '../ui/Section'
-import { MoodDial } from './MoodDial'
-import { RhythmChart } from './RhythmChart'
-import { CalendarHeatmap } from './CalendarHeatmap'
-import { MedAdherenceSection } from './MedAdherenceSection'
-import { SleepChart } from './SleepChart'
-import { FieldChart } from './FieldChart'
-import { OverlaySection } from './OverlaySection'
-import { StatsSection } from './StatsSection'
-import { CorrelationsSection } from './CorrelationsSection'
-import { buildCorrelationCards } from '../../lib/correlations'
-import { buildOverlaySeries } from '../../lib/overlay'
+import { Comparisons } from './Comparisons'
+import { StreakTable } from './StreakTable'
+import { TagCounts } from './TagCounts'
+import { Timeline } from './Timeline'
 
-const RANGES = [
-  { label: '7 days', days: 7 },
-  { label: '30 days', days: 30 },
-  { label: '90 days', days: 90 },
-]
+const RANGES = [7, 30, 90].map(n => ({ value: n, label: String(n), name: `${n} days` }))
 
 export function ChartsPage() {
-  const [rangeDays, setRangeDays] = useState(30)
-  const { fromDate, toDate, from365 } = useMemo(() => {
-    const now = new Date()
+  const [range, setRange] = useState(30)
+  const days = useMemo(() => lastDays(range), [range])
+  const from = useMemo(() => yearStart(), [])
+  const to = days[days.length - 1]
+
+  // One load covers every range and the days in a row.
+  const { logs, loading: logsLoading, error: logsError } = useLogs(from, to)
+  const { activeFields, loading: fieldsLoading, error: fieldsError } = useFields()
+  const { values, loading: valuesLoading, error: valuesError } = useFieldValuesBulk(from, to)
+  const { medications, loading: medsLoading, error: medsError } = useMedications()
+  const { logs: medLogs, loading: medLogsLoading, error: medLogsError } = useMedicationLogsBulk(from, to)
+  const streaks = useStreaks(logs, activeFields, values, medLogs, medications)
+
+  const moodField = useMemo(() => findMoodField(activeFields), [activeFields])
+  const shown = useMemo(() => {
+    const inRange = <T extends { date: string }>(rows: T[]) => rows.filter(r => r.date >= days[0])
+    const rangeValues = inRange(values)
+    const rangeLogs = inRange(logs)
+    const rangeMedLogs = inRange(medLogs)
     return {
-      toDate: format(now, 'yyyy-MM-dd'),
-      fromDate: format(subDays(now, rangeDays), 'yyyy-MM-dd'),
-      from365: format(subDays(now, 365), 'yyyy-MM-dd'),
-    }
-  }, [rangeDays])
-
-  // One fetch covers both the charts (sliced to the selected range) and streaks.
-  const { logs: logs365, loading: logsLoading } = useLogs(from365, toDate)
-  const { fields, activeFields, loading: fieldsLoading } = useFields()
-  const { values: values365, loading: valuesLoading } = useFieldValuesBulk(from365, toDate)
-  const { medications } = useMedications()
-  const { logs: medLogs365 } = useMedicationLogsBulk(from365, toDate)
-
-  const loading = logsLoading || fieldsLoading || valuesLoading
-  const logs = useMemo(() => logs365.filter(l => l.date >= fromDate), [logs365, fromDate])
-  const chronologicalLogs = useMemo(() => [...logs].reverse(), [logs])
-  const rangeValues = useMemo(() => values365.filter(v => v.date >= fromDate), [values365, fromDate])
-  const valuesByField = useMemo(() => {
-    const map = new Map<string, FieldValue[]>()
-    for (const v of [...rangeValues].sort((a, b) => a.date.localeCompare(b.date))) {
-      const list = map.get(v.field_id)
-      if (list) list.push(v)
-      else map.set(v.field_id, [v])
-    }
-    return map
-  }, [rangeValues])
-  const { isDark } = useTheme()
-  const streaks = useStreaks(logs365, fields, values365, medLogs365, medications)
-
-  const hasData = chronologicalLogs.length > 0 || rangeValues.length > 0
-
-  const moodField = useMemo(
-    () =>
-      activeFields.find(f => f.type === 'slider' && f.name.toLowerCase() === 'mood') ??
-      activeFields.find(f => f.type === 'slider') ??
-      null,
-    [activeFields],
-  )
-  const moodValues = useMemo(
-    () => (moodField ? valuesByField.get(moodField.id) ?? [] : []),
-    [moodField, valuesByField],
-  )
-  const moodSeries = useMemo(
-    () =>
-      moodValues.map(v => ({
-        date: v.date.slice(5),
-        fullDate: v.date,
-        value: moodField ? numericValue(moodField, v.value) : null,
-      })),
-    [moodValues, moodField],
-  )
-  const moodByDate = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const p of moodSeries) if (p.value !== null) map.set(p.fullDate, p.value)
-    return map
-  }, [moodSeries])
-  const moodMin = moodField?.config.min ?? 1
-  const moodMax = moodField?.config.max ?? 10
-  const latestMood = moodSeries.length > 0 ? moodSeries[moodSeries.length - 1].value : null
-  const recentMood = moodSeries.slice(-8, -1).map(p => p.value).filter((v): v is number => v !== null)
-
-  const chartFields = useMemo(
-    () => activeFields.filter(f => f.show_in_charts && f.id !== moodField?.id),
-    [activeFields, moodField],
-  )
-  // FieldChart renders nothing for text fields, fields with no values, or tag
-  // fields with no tag values, so filter those out before rendering.
-  const visibleChartFields = useMemo(
-    () =>
-      chartFields.filter(f => {
-        if (f.type === 'text') return false
-        const vals = valuesByField.get(f.id) ?? []
-        if (vals.length === 0) return false
-        if (f.type === 'tags') return vals.some(v => Array.isArray(v.value) && v.value.length > 0)
-        return true
+      hasData: rangeValues.length + rangeLogs.length + rangeMedLogs.length > 0,
+      tracks: buildTracks({
+        days, fields: activeFields, moodField, values: rangeValues, logs: rangeLogs, medications, medLogs: rangeMedLogs,
       }),
-    [chartFields, valuesByField],
-  )
+      comparisons: buildComparisons(activeFields, rangeValues, rangeLogs, moodField),
+      tags: activeFields
+        .filter(f => f.type === 'tags' && f.show_in_charts)
+        .map(f => ({ id: f.id, name: f.name, counts: countTags(f, rangeValues, days) }))
+        .filter(t => t.counts.length > 0),
+    }
+  }, [days, values, logs, medLogs, medications, activeFields, moodField])
 
-  const showMood = !!moodField && moodSeries.length > 0
-  const showSleep = chronologicalLogs.length > 0
-  const showOverlay = useMemo(
-    () => buildOverlaySeries(activeFields, valuesByField, chronologicalLogs).length >= 2,
-    [activeFields, valuesByField, chronologicalLogs],
-  )
-  const showMeds = useMemo(() => medications.some(m => m.active), [medications])
-  const showComparisons = useMemo(
-    () => buildCorrelationCards(activeFields, valuesByField, chronologicalLogs).length > 0,
-    [activeFields, valuesByField, chronologicalLogs],
-  )
+  if (logsLoading || fieldsLoading || valuesLoading || medsLoading || medLogsLoading) {
+    return (
+      <div role="status" aria-label="Loading" className="px-5 pt-6">
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="mt-10 h-[130px]" />
+        {[0, 1, 2, 3].map(i => <Skeleton key={i} className="mt-10 h-11" />)}
+      </div>
+    )
+  }
+
+  const loadError = logsError ?? fieldsError ?? valuesError ?? medsError ?? medLogsError
+  if (loadError) {
+    return (
+      <p role="alert" className="px-5 py-12 text-danger">
+        Couldn't load your charts: {loadError}. Check your connection and reload.
+      </p>
+    )
+  }
+
+  const everLogged = values.length + logs.length + medLogs.length > 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex justify-between items-center">
-        <h1 className="font-sans font-medium text-3xl tracking-[-0.025em] text-ink">Insights</h1>
-        <div className="flex gap-1 bg-surface border border-line rounded-full p-1">
-          {RANGES.map(r => (
-            <button
-              key={r.days}
-              type="button"
-              onClick={() => setRangeDays(r.days)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                rangeDays === r.days
-                  ? 'bg-signal text-bg'
-                  : 'text-faint'
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="px-5 pb-12">
+      <header className="flex items-center justify-between gap-4 pb-2 pt-5">
+        <h1 className={pageTitle}>Charts</h1>
+        {everLogged && <Segmented label="Days shown" options={RANGES} value={range} onChange={setRange} />}
+      </header>
 
-      {loading && (
-        <div role="status" aria-label="Loading" className="flex flex-col gap-6">
-          <Skeleton className="h-64" />
-          <Skeleton className="h-40" />
-        </div>
-      )}
-
-      {!loading && !hasData && (
-        <div className="text-center text-faint mt-8">
-          No entries for this period.
-        </div>
-      )}
-
-      {!loading && hasData && (
-        <>
-          {showMood && (
-            <Section title="Mood">
-              <div className="flex flex-col items-center gap-4 pt-2">
-                <MoodDial value={latestMood} min={moodMin} max={moodMax} recent={recentMood} />
-              </div>
-              <RhythmChart data={moodSeries} domain={[moodMin, moodMax]} isDark={isDark} />
-              <CalendarHeatmap month={new Date()} valuesByDate={moodByDate} min={moodMin} max={moodMax} />
-            </Section>
+      {!everLogged ? (
+        <p className="py-6 text-lg text-muted">
+          {moodField ? 'Pick a mood on Today and your charts start here.' : 'Answer something on Today and your charts start here.'}
+        </p>
+      ) : (
+        <div className="desk:grid desk:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] desk:gap-14">
+          {shown.hasData && shown.tracks.length > 0 ? (
+            <Timeline key={range} days={days} tracks={shown.tracks} />
+          ) : (
+            <p className="py-4 text-lg text-muted">
+              {shown.hasData ? 'Nothing to chart yet.' : `Nothing logged in the last ${range} days.`}
+            </p>
           )}
-          {showSleep && <SleepChart logs={chronologicalLogs} isDark={isDark} />}
-          {visibleChartFields.map(f => (
-            <FieldChart key={f.id} field={f} values={valuesByField.get(f.id) ?? []} isDark={isDark} />
-          ))}
-          {showOverlay && (
-            <OverlaySection fields={activeFields} valuesByField={valuesByField} logs={chronologicalLogs} isDark={isDark} />
-          )}
-          {showMeds && (
-            <MedAdherenceSection medications={medications} logs={medLogs365} />
-          )}
-        </>
-      )}
-
-      <StatsSection {...streaks} />
-
-      {!loading && hasData && showComparisons && (
-        <CorrelationsSection
-          fields={activeFields}
-          valuesByField={valuesByField}
-          logs={chronologicalLogs}
-          isDark={isDark}
-        />
+          <div className="flex flex-col gap-9 pt-9 desk:pt-2">
+            {shown.hasData && moodField && <Comparisons comparisons={shown.comparisons} moodField={moodField} />}
+            {shown.tags.map(t => <TagCounts key={t.id} name={t.name} counts={t.counts} />)}
+            <StreakTable
+              rows={[
+                { label: 'Logging', ...streaks.logging },
+                ...streaks.toggles.map(t => ({ label: t.name, ...t.streak })),
+                ...(medications.length > 0 ? [{ label: 'All medications', ...streaks.meds }] : []),
+              ]}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

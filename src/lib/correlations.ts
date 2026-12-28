@@ -40,87 +40,53 @@ export function compareGroups(
   }
 }
 
-interface Candidate {
-  title: string
-  splitFn: (p: Point) => boolean
-  labelA: string
-  labelB: string
-  points: Point[]
-  xAxisLabel: string
+export interface Comparison {
+  id: string
+  high: ComparisonResult['groupA']
+  low: ComparisonResult['groupB']
 }
 
-export interface CorrelationCard {
-  cfg: Candidate
-  result: ComparisonResult
-  pA: Point[]
-  pB: Point[]
-}
-
-/** Build the comparison cards that have enough data on both sides of the split. */
-export function buildCorrelationCards(
+/** Average mood on two kinds of day, for every pair with enough days on both sides. */
+export function buildComparisons(
   fields: CustomField[],
-  valuesByField: Map<string, FieldValue[]>,
+  values: FieldValue[],
   logs: DailyLog[],
-): CorrelationCard[] {
-  const primary = fields.find(f => f.type === 'slider') ?? null
-  if (!primary) return []
-  const yByDate = new Map<string, number>()
-  for (const v of valuesByField.get(primary.id) ?? []) {
-    const n = numericValue(primary, v.value)
-    if (n !== null) yByDate.set(v.date, n)
+  moodField: CustomField | null,
+): Comparison[] {
+  if (!moodField) return []
+  const moodByDate = new Map<string, number>()
+  for (const v of values) {
+    const mood = v.field_id === moodField.id ? numericValue(moodField, v.value) : null
+    if (mood !== null) moodByDate.set(v.date, mood)
   }
 
-  const candidates: Candidate[] = []
-
-  const addNumericCandidate = (
-    title: string, xAxisLabel: string, xs: Array<{ date: string; x: number }>,
-    fixedSplit?: { at: number; labelA: string; labelB: string }
+  const found: Comparison[] = []
+  const compare = (
+    id: string,
+    days: { date: string; x: number | null }[],
+    split: number | null,
+    labels: (at: number) => [string, string],
   ) => {
-    const points = xs
-      .filter(({ date }) => yByDate.has(date))
-      .map(({ date, x }) => ({ x, y: yByDate.get(date)! }))
+    const points = days.flatMap(({ date, x }) =>
+      x !== null && moodByDate.has(date) ? [{ x, y: moodByDate.get(date)! }] : [])
     if (points.length === 0) return
-    const split = fixedSplit ?? (() => {
-      const m = median(points.map(p => p.x))
-      return { at: m, labelA: `≥ ${m}`, labelB: `< ${m}` }
-    })()
-    candidates.push({
-      title, xAxisLabel, points,
-      splitFn: p => p.x >= split.at,
-      labelA: split.labelA, labelB: split.labelB,
-    })
+    const at = split ?? median(points.map(p => p.x))
+    const [high, low] = labels(at)
+    const result = compareGroups(points, p => p.x >= at, high, low)
+    if (result.hasEnoughData) found.push({ id, high: result.groupA, low: result.groupB })
   }
 
   for (const f of fields) {
-    if (f.id === primary.id || (f.type !== 'slider' && f.type !== 'number' && f.type !== 'toggle')) continue
-    const xs = (valuesByField.get(f.id) ?? [])
+    if (f.id === moodField.id || (f.type !== 'slider' && f.type !== 'number' && f.type !== 'toggle')) continue
+    const days = values
+      .filter(v => v.field_id === f.id)
       .map(v => ({ date: v.date, x: numericValue(f, v.value) }))
-      .filter((e): e is { date: string; x: number } => e.x !== null)
-    if (f.type === 'toggle') {
-      addNumericCandidate(`${f.name} vs ${primary.name}`, `${f.name} (1=yes, 0=no)`, xs,
-        { at: 1, labelA: 'Yes', labelB: 'No' })
-    } else {
-      addNumericCandidate(`${f.name} vs ${primary.name}`, f.name, xs)
-    }
+    if (f.type === 'toggle') compare(f.id, days, 1, () => [`${f.name}: yes`, `${f.name}: no`])
+    else compare(f.id, days, null, at => [`${f.name} ${at} or more`, `${f.name} under ${at}`])
   }
-
-  addNumericCandidate(
-    `Sleep hours vs ${primary.name}`, 'Sleep hours',
-    logs.filter(l => l.sleep_hours != null).map(l => ({ date: l.date, x: l.sleep_hours! })),
-    { at: 7, labelA: '7+ hours', labelB: '<7 hours' }
-  )
-  addNumericCandidate(
-    `Sleep quality vs ${primary.name}`, 'Sleep quality (1-5)',
-    logs.filter(l => l.sleep_quality != null).map(l => ({ date: l.date, x: l.sleep_quality! })),
-    { at: 3, labelA: 'Quality 3-5', labelB: 'Quality 1-2' }
-  )
-
-  return candidates
-    .map(c => ({
-      cfg: c,
-      result: compareGroups(c.points, c.splitFn, c.labelA, c.labelB),
-      pA: c.points.filter(c.splitFn),
-      pB: c.points.filter(p => !c.splitFn(p)),
-    }))
-    .filter(c => c.result.hasEnoughData)
+  compare('sleep-hours', logs.map(l => ({ date: l.date, x: l.sleep_hours })), 7,
+    () => ['Slept 7 hours or more', 'Slept under 7 hours'])
+  compare('sleep-quality', logs.map(l => ({ date: l.date, x: l.sleep_quality })), 3,
+    () => ['Sleep quality 3 to 5', 'Sleep quality 1 or 2'])
+  return found
 }
