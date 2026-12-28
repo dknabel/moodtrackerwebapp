@@ -1,6 +1,7 @@
+import type { FieldConfig, FieldType } from './database.types'
 import { describe, it, expect } from 'vitest'
 import {
-  DEFAULT_FIELDS, emptyFieldValue, isCompatibleValue, numericValue,
+  DEFAULT_FIELDS, answerSummary, emptyFieldValue, isCompatibleValue, numericValue,
   displayValue, isCompatibleTypeChange, isEmptyValue, validateField,
 } from './fields'
 
@@ -9,6 +10,25 @@ describe('DEFAULT_FIELDS', () => {
     expect(DEFAULT_FIELDS.map(f => f.name)).toEqual(
       ['Mood', 'Energy', 'Anxiety', 'Meals', 'Exercise', 'Gratitude']
     )
+  })
+})
+
+describe('answerSummary', () => {
+  const f = (type: FieldType, config: FieldConfig = {}) => ({ type, config })
+  it.each([
+    [f('slider'), 7, '7 of 10'],
+    [f('slider', { min: 0, max: 5 }), 0, '0 of 5'],
+    [f('number', { unit: 'cups' }), 3, '3 cups'],
+    [f('number'), 0, '0'],
+    [f('toggle'), false, 'No'],
+    [f('text'), 'a good day', 'Written'],
+    [f('tags', { options: ['Work'] }), ['Work', 'Rest'], 'Work, Rest'],
+    [f('slider'), null, ''],
+    [f('text'), '  ', ''],
+    [f('tags'), [], ''],
+    [f('slider'), 'was a note', ''],
+  ])('sums up %o with %o as "%s"', (field, value, expected) => {
+    expect(answerSummary(field, value)).toBe(expected)
   })
 })
 

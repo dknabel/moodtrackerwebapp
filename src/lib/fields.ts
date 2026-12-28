@@ -60,6 +60,19 @@ export function displayValue(
   }
 }
 
+/** Short form of an answer for a row on Today; empty when unanswered. */
+export function answerSummary(
+  field: Pick<CustomField, 'type' | 'config'>,
+  value: FieldAnswer
+): string {
+  if (value === null || !isCompatibleValue(field.type, value)) return ''
+  switch (field.type) {
+    case 'slider': return `${value} of ${field.config.max ?? 10}`
+    case 'text': return (value as string).trim() ? 'Written' : ''
+    default: return displayValue(field, value)
+  }
+}
+
 export function isCompatibleTypeChange(from: FieldType, to: FieldType): boolean {
   const numeric = (t: FieldType) => t === 'slider' || t === 'number'
   return from === to || (numeric(from) && numeric(to))

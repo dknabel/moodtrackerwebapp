@@ -1,21 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
-import { useParams, Navigate, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useParams, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { format, subDays, addDays, parseISO, isValid } from 'date-fns'
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useDailyLog } from '../../hooks/useDailyLog'
 import { useFields } from '../../hooks/useFields'
 import { useFieldValues } from '../../hooks/useFieldValues'
+import { useMedications } from '../../hooks/useMedications'
+import { useTheme } from '../../hooks/useTheme'
 import type { CustomField, DailyLog, DailyLogUpdate, FieldAnswer, FieldValueData } from '../../lib/database.types'
-import { emptyFieldValue } from '../../lib/fields'
-import { formatDay } from '../../lib/dates'
-import { focusRing, linkText } from '../../lib/styles'
-import { greeting } from '../../lib/greeting'
-import { Section } from '../ui/Section'
+import { answerSummary, emptyFieldValue } from '../../lib/fields'
+import { findMoodField, moodStyle } from '../../lib/moodScale'
+import { sleepSummary, type SleepValues } from '../../lib/sleep'
+import { linkText } from '../../lib/styles'
+import { MoreMenu, type EditScreen } from '../layout/MoreMenu'
 import { Skeleton } from '../ui/Skeleton'
-import { FieldSection } from './FieldSection'
+import { AnswerRow } from './AnswerRow'
+import { FieldControl } from './FieldControl'
 import { ManageFieldsModal } from './ManageFieldsModal'
-import { MedsSection } from './MedsSection'
-import { SleepSection } from './SleepSection'
+import { ManageMedsModal } from './ManageMedsModal'
+import { MedsRow } from './MedsRow'
+import { MoodPicker } from './MoodPicker'
+import { SaveNotice } from './SaveNotice'
+import { SleepControl } from './SleepControl'
 
 function todayStr() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -27,12 +33,9 @@ function isValidDateParam(s: string): boolean {
   return isValid(parsed) && format(parsed, 'yyyy-MM-dd') === s
 }
 
-interface FormState {
-  bedtime: string
-  wake_time: string
-  sleep_hours: number | null
-  sleep_quality: number | null
-  tonight_bedtime: string
+const arrowClass = 'grid size-11 shrink-0 place-items-center disabled:opacity-35'
+
+interface FormState extends SleepValues {
   fieldValues: Record<string, FieldAnswer>
 }
 
@@ -75,7 +78,14 @@ export function TodayPage() {
     addField, updateField, archiveField, reactivateField, deleteField, moveField,
   } = useFields()
   const { values, loading: valuesLoading, error: valuesError, saveAll } = useFieldValues(date)
-  const [showManage, setShowManage] = useState(false)
+  const meds = useMedications()
+
+  // More opens the edit screens by navigating here with this state.
+  const navigate = useNavigate()
+  const { pathname, state } = useLocation()
+  const editing = (state as { edit?: EditScreen } | null)?.edit
+  const edit = (screen: EditScreen | null) =>
+    navigate(pathname, { replace: true, state: screen && { edit: screen } })
 
   if (!paramValid) {
     return <Navigate to="/" replace />
@@ -83,18 +93,19 @@ export function TodayPage() {
 
   if (loading || yesterdayLoading || fieldsLoading || valuesLoading) {
     return (
-      <div role="status" aria-label="Loading" className="flex flex-col gap-6">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-56" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
+      <div role="status" aria-label="Loading">
+        <Skeleton className="h-40" />
+        <div className="px-5 desk:max-w-[440px]">
+          <Skeleton className="mt-10 h-[76px]" />
+          {[0, 1, 2, 3].map(i => <Skeleton key={i} className="mt-6 h-8" />)}
+        </div>
       </div>
     )
   }
 
   const loadError = error ?? fieldsError ?? valuesError
   if (loadError) {
-    return <div className="text-center text-danger mt-12">Could not load this entry: {loadError}</div>
+    return <p role="alert" className="px-5 py-12 text-danger">Couldn't load this day: {loadError}. Check your connection and reload.</p>
   }
 
   const autoBedtime = yesterdayLog?.tonight_bedtime?.slice(0, 5) ?? ''
@@ -108,9 +119,20 @@ export function TodayPage() {
         initial={initialForm(log, autoBedtime, activeFields, values)}
         save={save}
         saveValues={saveAll}
-        onManageFields={() => setShowManage(true)}
+        renderMeds={(open, onToggle) => (
+          <MedsRow
+            date={date}
+            medications={meds.medications}
+            loading={meds.loading}
+            error={meds.error}
+            open={open}
+            onToggle={onToggle}
+            onEdit={() => edit('meds')}
+          />
+        )}
+        onEditFields={() => edit('fields')}
       />
-      {showManage && (
+      {editing === 'fields' && (
         <ManageFieldsModal
           fields={fields}
           onAdd={addField}
@@ -119,7 +141,16 @@ export function TodayPage() {
           onReactivate={reactivateField}
           onDelete={deleteField}
           onMove={moveField}
-          onClose={() => setShowManage(false)}
+          onClose={() => edit(null)}
+        />
+      )}
+      {editing === 'meds' && (
+        <ManageMedsModal
+          medications={meds.medications}
+          onAdd={meds.addMedication}
+          onUpdate={meds.updateMedication}
+          onDeactivate={meds.deactivateMedication}
+          onClose={() => edit(null)}
         />
       )}
     </>
@@ -132,15 +163,18 @@ interface LogFormProps {
   initial: FormState
   save: (values: DailyLogUpdate) => Promise<{ error: string | null }>
   saveValues: (values: Record<string, FieldAnswer>) => Promise<{ error: string | null }>
-  onManageFields: () => void
+  renderMeds: (open: boolean, onToggle: () => void) => React.ReactNode
+  onEditFields: () => void
 }
 
 type SaveStatusKind = 'idle' | 'saving' | 'saved' | 'error'
 
-function LogForm({ date, fields, initial, save, saveValues, onManageFields }: LogFormProps) {
+function LogForm({ date, fields, initial, save, saveValues, renderMeds, onEditFields }: LogFormProps) {
   const [form, setForm] = useState<FormState>(initial)
   const [status, setStatus] = useState<SaveStatusKind>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [openRow, setOpenRow] = useState<string | null>(null)
+  const { isDark } = useTheme()
 
   const formRef = useRef(form)
   const dirtyRef = useRef(false)
@@ -207,131 +241,96 @@ function LogForm({ date, fields, initial, save, saveValues, onManageFields }: Lo
     []
   )
 
-  const fieldValue = (f: CustomField) => form.fieldValues[f.id] ?? emptyFieldValue(f.type)
   const isToday = date === todayStr()
+  const valueOf = (f: CustomField) => form.fieldValues[f.id] ?? emptyFieldValue(f.type)
+  const setValue = (f: CustomField, value: FieldAnswer) =>
+    update(prev => ({ ...prev, fieldValues: { ...prev.fieldValues, [f.id]: value } }))
+
+  const moodField = findMoodField(fields)
+  const moodAnswer = moodField && valueOf(moodField)
+  const mood = typeof moodAnswer === 'number' ? moodAnswer : null
+  const moodLook: CSSProperties | undefined =
+    moodField && mood !== null ? moodStyle(mood, moodField, isDark) : undefined
+
+  const row = (id: string) => ({
+    open: openRow === id,
+    onToggle: () => setOpenRow(prev => (prev === id ? null : id)),
+  })
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={() => goTo(prevDay)}
-              aria-label="Previous day"
-              className={`p-2 -ml-2 text-faint rounded-lg ${focusRing}`}
-            >
-              <ChevronLeft className="w-5 h-5" strokeWidth={1.5} />
+    <div className="desk:max-w-[440px]">
+      <header
+        style={moodLook}
+        className={`px-5 pb-6 pt-2 transition-colors duration-300 ${moodLook ? 'mood-fill' : ''}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="-ml-3 flex min-w-0 items-center">
+            <button type="button" onClick={() => goTo(prevDay)} aria-label="Previous day" className={arrowClass}>
+              <ChevronLeft className="size-5" />
             </button>
-            <div className="relative rounded-lg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-signal">
-              <h1 className="font-sans font-medium text-3xl tracking-[-0.025em] text-ink whitespace-nowrap">
-                {formatDay(date)}
-              </h1>
+            <div className="relative min-w-0 rounded has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-current">
+              <span className="block truncate text-base">
+                {format(parseISO(date), date.slice(0, 4) === todayStr().slice(0, 4) ? 'EEEE, MMMM d' : 'EEE, MMM d, yyyy')}
+              </span>
               <input
                 type="date"
                 aria-label="Choose date"
                 value={date}
                 max={todayStr()}
                 onChange={e => { if (e.target.value) goTo(e.target.value) }}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                className="absolute -inset-y-2.5 inset-x-0 w-full cursor-pointer opacity-0"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => goTo(nextDay)}
-              aria-label="Next day"
-              disabled={isToday}
-              className={`p-2 text-faint disabled:opacity-30 rounded-lg ${focusRing}`}
-            >
-              <ChevronRight className="w-5 h-5" strokeWidth={1.5} />
-            </button>
-            {!isToday && (
-              <button
-                type="button"
-                onClick={() => goTo(todayStr())}
-                className={`text-sm ${linkText} rounded-lg ${focusRing}`}
-              >
-                Today
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            <div aria-live="polite">
-              <SaveStatus status={status} error={saveError} onRetry={runSave} />
-            </div>
-            <button
-              type="button"
-              onClick={onManageFields}
-              className={`text-sm ${linkText} rounded-lg ${focusRing}`}
-            >
-              Manage fields
+            <button type="button" onClick={() => goTo(nextDay)} aria-label="Next day" disabled={isToday} className={arrowClass}>
+              <ChevronRight className="size-5" />
             </button>
           </div>
+          <div className="shrink-0 desk:hidden"><MoreMenu /></div>
         </div>
-        {isToday && (
-          <p className="text-lg text-muted">
-            Good <span className="text-signal">{greeting(new Date())}</span>.
-          </p>
-        )}
+        <div className="flex min-h-11 items-center justify-between text-[15px]">
+          {isToday ? <span /> : (
+            <button type="button" onClick={() => goTo(todayStr())} className="min-h-11 underline underline-offset-4">
+              Back to today
+            </button>
+          )}
+          <span aria-live="polite">{status === 'saving' ? 'Saving' : status === 'saved' ? 'Saved' : ''}</span>
+        </div>
+        <h1 className="text-[38px] font-semibold leading-[1.05] tracking-[-0.02em]">
+          {isToday ? 'How was today?' : 'How was this day?'}
+        </h1>
+      </header>
+
+      {moodField && (
+        <div className="mt-3">
+          <MoodPicker field={moodField} value={mood} onChange={v => setValue(moodField, v)} />
+        </div>
+      )}
+
+      <div className="px-5 pb-10 pt-3">
+        {fields.filter(f => f.id !== moodField?.id).map(f => (
+          <AnswerRow key={f.id} label={f.name} summary={answerSummary(f, valueOf(f))} {...row(f.id)}>
+            <FieldControl field={f} value={valueOf(f)} onChange={v => setValue(f, v)} />
+          </AnswerRow>
+        ))}
+        <AnswerRow label="Sleep" summary={sleepSummary(form)} {...row('sleep')}>
+          <SleepControl
+            values={{
+              bedtime: form.bedtime,
+              wake_time: form.wake_time,
+              sleep_hours: form.sleep_hours,
+              sleep_quality: form.sleep_quality,
+              tonight_bedtime: form.tonight_bedtime,
+            }}
+            onChange={v => update(prev => ({ ...prev, ...v }))}
+          />
+        </AnswerRow>
+        {renderMeds(row('meds').open, row('meds').onToggle)}
+        <button type="button" onClick={onEditFields} className={`mt-4 min-h-11 ${linkText}`}>
+          Edit what you track
+        </button>
       </div>
 
-      <Section title="Sleep">
-        <SleepSection
-          values={{
-            bedtime: form.bedtime,
-            wake_time: form.wake_time,
-            sleep_hours: form.sleep_hours,
-            sleep_quality: form.sleep_quality,
-            tonight_bedtime: form.tonight_bedtime,
-          }}
-          onChange={v => update(f => ({ ...f, ...v }))}
-        />
-      </Section>
-
-      {fields.map(field => (
-        <Section key={field.id} title={field.name}>
-          <FieldSection
-            field={field}
-            value={fieldValue(field)}
-            onChange={v =>
-              update(f => ({ ...f, fieldValues: { ...f.fieldValues, [field.id]: v } }))
-            }
-          />
-        </Section>
-      ))}
-
-      <Section title="Medications">
-        <MedsSection date={date} />
-      </Section>
+      {status === 'error' && <SaveNotice error={saveError} onRetry={runSave} />}
     </div>
   )
-}
-
-function SaveStatus({ status, error, onRetry }: {
-  status: SaveStatusKind
-  error: string | null
-  onRetry: () => void
-}) {
-  if (status === 'saving') {
-    return <span className="text-xs text-faint">Saving…</span>
-  }
-  if (status === 'saved') {
-    return (
-      <span className="text-xs text-muted flex items-center gap-1">
-        <Check className="w-3.5 h-3.5" />
-        Saved
-      </span>
-    )
-  }
-  if (status === 'error') {
-    return (
-      <span className="text-xs text-danger flex items-center gap-2">
-        <span className="max-w-40 truncate">{error}</span>
-        <button type="button" onClick={onRetry} className="underline font-medium shrink-0">
-          Retry
-        </button>
-      </span>
-    )
-  }
-  return null
 }
