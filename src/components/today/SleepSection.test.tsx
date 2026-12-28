@@ -7,7 +7,7 @@ const defaults = {
   bedtime: '',
   wake_time: '',
   sleep_hours: null as number | null,
-  sleep_quality: 3,
+  sleep_quality: null as number | null,
   tonight_bedtime: '',
 }
 
@@ -40,6 +40,15 @@ describe('SleepSection', () => {
     const last = onChange.mock.calls[onChange.mock.calls.length - 1][0]
     expect(last.tonight_bedtime).toBe('23:00')
     expect(last.sleep_hours).toBeNull()
+  })
+
+  it('starts sleep quality as not set and can clear it', async () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<SleepSection values={defaults} onChange={onChange} />)
+    expect(screen.getByText('Not set')).toBeInTheDocument()
+    rerender(<SleepSection values={{ ...defaults, sleep_quality: 4 }} onChange={onChange} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Clear Sleep quality' }))
+    expect(onChange).toHaveBeenCalledWith({ ...defaults, sleep_quality: null })
   })
 
   it('shows Poor/Great endpoint labels on sleep quality', () => {

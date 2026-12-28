@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import type { FieldValue, FieldValueData } from '../lib/database.types'
+import type { FieldAnswer, FieldValue, FieldValueData } from '../lib/database.types'
 import { isEmptyValue } from '../lib/fields'
 import { useSupabaseQuery } from './useSupabaseQuery'
 
@@ -13,15 +13,15 @@ export function useFieldValues(date: string) {
   for (const row of data ?? []) values[row.field_id] = row.value
 
   const saveAll = async (
-    next: Record<string, FieldValueData>
+    next: Record<string, FieldAnswer>
   ): Promise<{ error: string | null }> => {
     const { data: auth } = await supabase.auth.getUser()
     if (!auth.user) return { error: 'Not authenticated' }
     const userId = auth.user.id
 
     const rows = Object.entries(next)
-      .filter(([, value]) => !isEmptyValue(value))
-      .map(([field_id, value]) => ({ user_id: userId, field_id, date, value }))
+      .flatMap(([field_id, value]) =>
+        isEmptyValue(value) ? [] : [{ user_id: userId, field_id, date, value }])
     const emptied = Object.entries(next)
       .filter(([field_id, value]) => isEmptyValue(value) && field_id in values)
       .map(([field_id]) => field_id)

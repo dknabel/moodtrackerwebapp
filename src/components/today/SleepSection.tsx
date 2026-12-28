@@ -1,3 +1,4 @@
+import { ClearButton } from '../ui/ClearButton'
 import { Slider } from '../ui/Slider'
 import { calculateSleepHours } from '../../lib/sleep'
 
@@ -5,7 +6,7 @@ interface SleepValues {
   bedtime: string
   wake_time: string
   sleep_hours: number | null
-  sleep_quality: number
+  sleep_quality: number | null
   tonight_bedtime: string
 }
 
@@ -48,6 +49,9 @@ export function SleepSection({ values, onChange }: SleepSectionProps) {
           highLabel="Great"
           onChange={v => onChange({ ...values, sleep_quality: v })}
         />
+        {values.sleep_quality !== null && (
+          <ClearButton label="Sleep quality" onClick={() => onChange({ ...values, sleep_quality: null })} />
+        )}
       </div>
 
       <div className="flex flex-col gap-3">

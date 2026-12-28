@@ -67,12 +67,18 @@ describe('TodayPage', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '9' } })
     expect(mockSave).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: false })
+    expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: null })
     const sleepPayload = mockSave.mock.calls[0][0]
     expect(sleepPayload).toEqual({
-      bedtime: null, wake_time: null, sleep_hours: null, sleep_quality: 3, tonight_bedtime: null,
+      bedtime: null, wake_time: null, sleep_hours: null, sleep_quality: null, tonight_bedtime: null,
     })
     expect(sleepPayload).not.toHaveProperty('mood_rating')
+  })
+
+  it('shows neither Yes nor No chosen for an unanswered toggle', () => {
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('flushes a pending save on unmount', async () => {
@@ -81,7 +87,7 @@ describe('TodayPage', () => {
     const { unmount } = renderPage()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '9' } })
     unmount()
-    await waitFor(() => expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: false }))
+    await waitFor(() => expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: null }))
   })
 
   it('does not save when nothing has been edited', async () => {

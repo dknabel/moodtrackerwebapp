@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FieldSection } from './FieldSection'
 import type { CustomField } from '../../lib/database.types'
@@ -29,12 +29,15 @@ describe('FieldSection', () => {
     expect(screen.getByRole('button', { name: 'Decrease Coffee' })).toBeInTheDocument()
   })
 
-  it('renders a checkbox for toggle fields', async () => {
+  it('offers Yes and No for toggle fields, with neither chosen until answered', async () => {
     const field: CustomField = { ...base, name: 'Meditated', type: 'toggle', config: {} }
     const onChange = vi.fn()
-    render(<FieldSection field={field} value={false} onChange={onChange} />)
-    await userEvent.click(screen.getByRole('checkbox'))
-    expect(onChange).toHaveBeenCalledWith(true)
+    render(<FieldSection field={field} value={null} onChange={onChange} />)
+    const no = screen.getByRole('button', { name: 'No' })
+    expect(no).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(no)
+    expect(onChange).toHaveBeenCalledWith(false)
   })
 
   it('renders a textarea for text fields', async () => {
@@ -56,9 +59,42 @@ describe('FieldSection', () => {
     expect(onChange).toHaveBeenCalledWith([])
   })
 
-  it('falls back to the type default when the stored value is incompatible', () => {
+  it('treats an incompatible stored value as not set', () => {
     const field: CustomField = { ...base, type: 'slider', config: { min: 1, max: 10 } }
     render(<FieldSection field={field} value="was a note" onChange={() => {}} />)
-    expect(screen.getByRole('slider')).toHaveValue('5')
+    expect(screen.getByText('Not set')).toBeInTheDocument()
+  })
+
+  it('records the middle value when an unset slider is tapped without moving it', () => {
+    const field: CustomField = { ...base, type: 'slider', config: { min: 1, max: 10 } }
+    const onChange = vi.fn()
+    render(<FieldSection field={field} value={null} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('slider'))
+    expect(onChange).toHaveBeenCalledWith(5)
+  })
+
+  it('can record zero for an unset number', async () => {
+    const field: CustomField = { ...base, name: 'Meals', type: 'number', config: {} }
+    const onChange = vi.fn()
+    render(<FieldSection field={field} value={null} onChange={onChange} />)
+    expect(screen.getByText('Not set')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Decrease Meals' }))
+    expect(onChange).toHaveBeenCalledWith(0)
+  })
+
+  it.each([
+    ['slider', 7], ['number', 0], ['toggle', false],
+  ] as const)('clears an answered %s back to not set', async (type, value) => {
+    const field: CustomField = { ...base, type, config: {} }
+    const onChange = vi.fn()
+    render(<FieldSection field={field} value={value} onChange={onChange} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Clear Stress' }))
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
+  it('offers no clear button while unset', () => {
+    const field: CustomField = { ...base, type: 'slider', config: {} }
+    render(<FieldSection field={field} value={null} onChange={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Clear Stress' })).not.toBeInTheDocument()
   })
 })

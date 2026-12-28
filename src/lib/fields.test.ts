@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  DEFAULT_FIELDS, defaultFieldValue, isCompatibleValue, numericValue,
+  DEFAULT_FIELDS, emptyFieldValue, isCompatibleValue, numericValue,
   displayValue, isCompatibleTypeChange, isEmptyValue, validateField,
 } from './fields'
 
@@ -12,15 +12,15 @@ describe('DEFAULT_FIELDS', () => {
   })
 })
 
-describe('defaultFieldValue', () => {
-  it('uses the slider midpoint (floored)', () => {
-    expect(defaultFieldValue({ type: 'slider', config: { min: 1, max: 10 } })).toBe(5)
+describe('emptyFieldValue', () => {
+  it('leaves scales, numbers and toggles unanswered', () => {
+    expect(emptyFieldValue('slider')).toBeNull()
+    expect(emptyFieldValue('number')).toBeNull()
+    expect(emptyFieldValue('toggle')).toBeNull()
   })
-  it('defaults number to 0, toggle to false, text to "", tags to []', () => {
-    expect(defaultFieldValue({ type: 'number', config: {} })).toBe(0)
-    expect(defaultFieldValue({ type: 'toggle', config: {} })).toBe(false)
-    expect(defaultFieldValue({ type: 'text', config: {} })).toBe('')
-    expect(defaultFieldValue({ type: 'tags', config: { options: ['a'] } })).toEqual([])
+  it('starts text and tags empty', () => {
+    expect(emptyFieldValue('text')).toBe('')
+    expect(emptyFieldValue('tags')).toEqual([])
   })
 })
 

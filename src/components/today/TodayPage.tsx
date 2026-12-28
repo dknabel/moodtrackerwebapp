@@ -5,8 +5,8 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useDailyLog } from '../../hooks/useDailyLog'
 import { useFields } from '../../hooks/useFields'
 import { useFieldValues } from '../../hooks/useFieldValues'
-import type { CustomField, DailyLog, DailyLogUpdate, FieldValueData } from '../../lib/database.types'
-import { defaultFieldValue } from '../../lib/fields'
+import type { CustomField, DailyLog, DailyLogUpdate, FieldAnswer, FieldValueData } from '../../lib/database.types'
+import { emptyFieldValue } from '../../lib/fields'
 import { formatDay } from '../../lib/dates'
 import { focusRing, linkText } from '../../lib/styles'
 import { greeting } from '../../lib/greeting'
@@ -31,9 +31,9 @@ interface FormState {
   bedtime: string
   wake_time: string
   sleep_hours: number | null
-  sleep_quality: number
+  sleep_quality: number | null
   tonight_bedtime: string
-  fieldValues: Record<string, FieldValueData>
+  fieldValues: Record<string, FieldAnswer>
 }
 
 const toSleepData = (f: FormState): DailyLogUpdate => ({
@@ -50,13 +50,13 @@ function initialForm(
   fields: CustomField[],
   values: Record<string, FieldValueData>
 ): FormState {
-  const fieldValues: Record<string, FieldValueData> = {}
-  for (const f of fields) fieldValues[f.id] = values[f.id] ?? defaultFieldValue(f)
+  const fieldValues: Record<string, FieldAnswer> = {}
+  for (const f of fields) fieldValues[f.id] = values[f.id] ?? emptyFieldValue(f.type)
   return {
     bedtime: log?.bedtime?.slice(0, 5) || autoBedtime,
     wake_time: log?.wake_time?.slice(0, 5) ?? '',
     sleep_hours: log?.sleep_hours ?? null,
-    sleep_quality: log?.sleep_quality ?? 3,
+    sleep_quality: log?.sleep_quality ?? null,
     tonight_bedtime: log?.tonight_bedtime?.slice(0, 5) ?? '',
     fieldValues,
   }
@@ -131,7 +131,7 @@ interface LogFormProps {
   fields: CustomField[]
   initial: FormState
   save: (values: DailyLogUpdate) => Promise<{ error: string | null }>
-  saveValues: (values: Record<string, FieldValueData>) => Promise<{ error: string | null }>
+  saveValues: (values: Record<string, FieldAnswer>) => Promise<{ error: string | null }>
   onManageFields: () => void
 }
 
@@ -207,7 +207,7 @@ function LogForm({ date, fields, initial, save, saveValues, onManageFields }: Lo
     []
   )
 
-  const fieldValue = (f: CustomField) => form.fieldValues[f.id] ?? defaultFieldValue(f)
+  const fieldValue = (f: CustomField) => form.fieldValues[f.id] ?? emptyFieldValue(f.type)
   const isToday = date === todayStr()
 
   return (
