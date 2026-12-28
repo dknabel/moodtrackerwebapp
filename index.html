@@ -7,6 +7,14 @@
     <meta name="theme-color" content="#ECEAF1" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1E1526" media="(prefers-color-scheme: dark)" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
+    <script>
+      // Same rule as ThemeProvider, applied before the first paint so dark mode never flashes light.
+      try {
+        var saved = localStorage.getItem('theme')
+        var dark = saved === 'light' || saved === 'dark' ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', dark)
+      } catch (e) { /* storage blocked: the app sets the theme once it starts */ }
+    </script>
     <title>Mood Tracker</title>
   </head>
   <body>

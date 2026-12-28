@@ -61,8 +61,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
-      transition-duration: 0.01ms !important;
-      animation-duration: 0.01ms !important;
+      /* Not a tiny duration: that makes inherited colours change one level at a time. */
+      transition: none !important;
+      animation: none !important;
       scroll-behavior: auto !important;
     }
   }
