@@ -92,6 +92,50 @@ describe('useDailyLog', () => {
     expect(result.current.log).toEqual(newLog)
   })
 
+  const noSleep = { bedtime: null, wake_time: null, sleep_hours: null, sleep_quality: null, tonight_bedtime: null }
+
+  it('does not create a row when no sleep question is answered', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null })
+    const { result } = renderHook(() => useDailyLog('2026-06-20'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => {
+      expect(await result.current.save(noSleep)).toEqual({ error: null })
+    })
+    expect(mockUpsert).not.toHaveBeenCalled()
+  })
+
+  it('saves a bedtime entered on its own', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null })
+    mockSingle.mockResolvedValue({ data: { id: '1', bedtime: '23:00' }, error: null })
+    const { result } = renderHook(() => useDailyLog('2026-06-20'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.save({ ...noSleep, bedtime: '23:00' }) })
+    expect(mockUpsert).toHaveBeenCalledTimes(1)
+  })
+
+  it('still clears a row that was already saved', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { id: '1', sleep_quality: 4 }, error: null })
+    mockSingle.mockResolvedValue({ data: { id: '1', sleep_quality: null }, error: null })
+    const { result } = renderHook(() => useDailyLog('2026-06-20'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.save(noSleep) })
+    expect(mockUpsert).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears a row whose first save was still running', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null })
+    mockSingle.mockResolvedValue({ data: { id: '1' }, error: null })
+    const { result } = renderHook(() => useDailyLog('2026-06-20'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    const { save } = result.current
+    await act(async () => {
+      await save({ ...noSleep, sleep_quality: 4 })
+      await save(noSleep)
+    })
+    expect(mockUpsert).toHaveBeenLastCalledWith(expect.objectContaining({ sleep_quality: null }), expect.anything())
+    expect(mockUpsert).toHaveBeenCalledTimes(2)
+  })
+
   it('surfaces an error from a failed upsert', async () => {
     mockMaybeSingle.mockResolvedValue({ data: null, error: null })
     mockSingle.mockResolvedValue({ data: null, error: { message: 'duplicate key value' } })

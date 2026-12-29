@@ -8,6 +8,7 @@ import { useStreaks } from '../../hooks/useStreaks'
 import { yearStart } from '../../lib/blanket'
 import { buildComparisons } from '../../lib/correlations'
 import { findMoodField } from '../../lib/moodScale'
+import { hasSleepAnswer } from '../../lib/sleep'
 import { pageTitle } from '../../lib/styles'
 import { buildTracks, countTags, lastDays } from '../../lib/timeline'
 import { Segmented } from '../ui/Segmented'
@@ -26,7 +27,9 @@ export function ChartsPage() {
   const to = days[days.length - 1]
 
   // One load covers every range and the days in a row.
-  const { logs, loading: logsLoading, error: logsError } = useLogs(from, to)
+  const { logs: savedLogs, loading: logsLoading, error: logsError } = useLogs(from, to)
+  // A saved row can hold no answers, for example after a day was cleared.
+  const logs = useMemo(() => savedLogs.filter(hasSleepAnswer), [savedLogs])
   const { activeFields, loading: fieldsLoading, error: fieldsError } = useFields()
   const { values, loading: valuesLoading, error: valuesError } = useFieldValuesBulk(from, to)
   const { medications, loading: medsLoading, error: medsError } = useMedications()

@@ -5,8 +5,8 @@ import { ThemeProvider } from '../ThemeProvider'
 import { ChartsPage } from './ChartsPage'
 import type { CustomField, FieldValue } from '../../lib/database.types'
 
-const state = vi.hoisted(() => ({ fields: [] as unknown[], values: [] as unknown[], error: null as string | null }))
-vi.mock('../../hooks/useLogs', () => ({ useLogs: () => ({ logs: [], loading: false, error: state.error }) }))
+const state = vi.hoisted(() => ({ fields: [] as unknown[], values: [] as unknown[], logs: [] as unknown[], error: null as string | null }))
+vi.mock('../../hooks/useLogs', () => ({ useLogs: () => ({ logs: state.logs, loading: false, error: state.error }) }))
 vi.mock('../../hooks/useFields', () => ({ useFields: () => ({ fields: state.fields, activeFields: state.fields, loading: false, error: null }) }))
 vi.mock('../../hooks/useFieldValuesBulk', () => ({ useFieldValuesBulk: () => ({ values: state.values, loading: false, error: null }) }))
 vi.mock('../../hooks/useMedications', () => ({ useMedications: () => ({ medications: [], loading: false, error: null }) }))
@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   Object.assign(state, {
-    error: null, fields: [mood, walked, tags],
+    error: null, logs: [], fields: [mood, walked, tags],
     values: [
       ...[0, 1, 2].flatMap(i => [value(i, 'm', 8), value(i, 'w', true)]),
       ...[4, 5, 6].flatMap(i => [value(i, 'm', 4), value(i, 'w', false)]),
@@ -80,6 +80,16 @@ describe('ChartsPage', () => {
     renderPage()
     expect(screen.getByText('Pick a mood on Today and your charts start here.')).toBeInTheDocument()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+  })
+  it('does not count a saved row without sleep answers as logged', () => {
+    state.values = []
+    state.logs = [{ date: '2026-06-24', bedtime: '23:00:00', wake_time: null, sleep_hours: null, sleep_quality: null, tonight_bedtime: null }]
+    const { unmount } = renderPage()
+    expect(screen.getByText('Pick a mood on Today and your charts start here.')).toBeInTheDocument()
+    unmount()
+    state.logs = [{ ...state.logs[0] as object, sleep_quality: 4 }]
+    renderPage()
+    expect(screen.getByRole('row', { name: 'Logging 1 1' })).toBeInTheDocument()
   })
   it('says when there is nothing in the chosen range but keeps days in a row', () => {
     state.values = [value(60, 'm', 5)]

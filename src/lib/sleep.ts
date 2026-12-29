@@ -25,6 +25,13 @@ export function formatHours(hours: number): string {
   return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
 }
 
+/** Whether sleep was answered. A bedtime alone doesn't count: it is filled in from the night before. */
+export function hasSleepAnswer(
+  v: { wake_time: string | null; sleep_hours: number | null; sleep_quality: number | null; tonight_bedtime: string | null }
+): boolean {
+  return v.sleep_hours !== null || v.sleep_quality !== null || Boolean(v.wake_time) || Boolean(v.tonight_bedtime)
+}
+
 /** Short form of the sleep answers; empty when nothing is filled in. */
 export function sleepSummary(v: SleepValues): string {
   const hours = v.sleep_hours === null ? '' : formatHours(v.sleep_hours)
