@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import type { FieldAnswer, FieldValue, FieldValueData } from '../lib/database.types'
 import { isEmptyValue } from '../lib/fields'
@@ -12,6 +13,10 @@ export function useFieldValues(date: string) {
   const values: Record<string, FieldValueData> = {}
   for (const row of data ?? []) values[row.field_id] = row.value
 
+  // Saves queue up behind each other, so `values` can predate an answer the save before this one wrote.
+  const sent = useRef(new Set<string>())
+  const sentKey = (fieldId: string) => `${date}:${fieldId}`
+
   const saveAll = async (
     next: Record<string, FieldAnswer>
   ): Promise<{ error: string | null }> => {
@@ -23,10 +28,11 @@ export function useFieldValues(date: string) {
       .flatMap(([field_id, value]) =>
         isEmptyValue(value) ? [] : [{ user_id: userId, field_id, date, value }])
     const emptied = Object.entries(next)
-      .filter(([field_id, value]) => isEmptyValue(value) && field_id in values)
+      .filter(([field_id, value]) => isEmptyValue(value) && (field_id in values || sent.current.has(sentKey(field_id))))
       .map(([field_id]) => field_id)
 
     if (rows.length > 0) {
+      for (const row of rows) sent.current.add(sentKey(row.field_id))
       const { error } = await supabase
         .from('field_values')
         .upsert(rows, { onConflict: 'field_id,date' })

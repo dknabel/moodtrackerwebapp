@@ -87,6 +87,20 @@ describe('useFieldValues', () => {
     expect(result.current.values).toEqual({ f2: 'note' })
   })
 
+  it('deletes an answer cleared while the save that first wrote it was still running', async () => {
+    mockEqFetch.mockResolvedValue({ data: [], error: null })
+    const { result } = renderHook(() => useFieldValues('2026-07-06'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // The second save was queued before the first finished, so it holds the same function.
+    const { saveAll } = result.current
+    await act(async () => {
+      await saveAll({ f1: 7 })
+      await saveAll({ f1: null })
+    })
+    expect(mockDeleteIn).toHaveBeenCalledWith('field_id', ['f1'])
+    expect(result.current.values).toEqual({})
+  })
+
   it('saveAll surfaces upsert errors', async () => {
     upsertResponse = { error: { message: 'RLS violation' } }
     const { result } = renderHook(() => useFieldValues('2026-07-06'))
