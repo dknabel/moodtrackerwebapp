@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LabeledInput } from '../ui/LabeledInput'
 import { supabase } from '../../lib/supabase'
 import { btnPrimary } from '../../lib/styles'
 
@@ -25,29 +26,22 @@ export function ForgotPasswordForm() {
 
   if (sent) {
     return (
-      <p className="text-ink text-sm text-center max-w-sm">
+      <p>
         Password reset email sent. Check your inbox and click the link.
       </p>
     )
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 w-full max-w-sm">
-      <input
-        type="email"
-        value={email}
-        onChange={e => setEmail(e.target.value)}
-        placeholder="your@email.com"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
-      {error && <p className="text-danger text-sm">{error}</p>}
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+      <LabeledInput label="Email" type="email" autoComplete="email" required value={email} onChange={setEmail} />
+      {error && <p role="alert" className="text-danger">{error}</p>}
       <button
         type="submit"
         disabled={loading}
         className={`${btnPrimary} w-full`}
       >
-        {loading ? 'Sending…' : 'Send reset link'}
+        {loading ? 'Sending' : 'Send reset link'}
       </button>
     </form>
   )

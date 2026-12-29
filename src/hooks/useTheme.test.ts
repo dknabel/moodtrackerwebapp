@@ -35,11 +35,11 @@ describe('useTheme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
-  it('defaults to dark even when system preference is light', () => {
+  it('defaults to light when system preference is light', () => {
     mockMatchMedia(false)
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider })
-    expect(result.current.isDark).toBe(true)
-    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(result.current.isDark).toBe(false)
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
   it('reads "dark" from localStorage over system preference', () => {
@@ -49,7 +49,7 @@ describe('useTheme', () => {
     expect(result.current.isDark).toBe(true)
   })
 
-  it('reads "light" from localStorage over the dark default', () => {
+  it('reads "light" from localStorage over system preference', () => {
     localStorage.setItem('theme', 'light')
     mockMatchMedia(true)
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider })
@@ -57,9 +57,8 @@ describe('useTheme', () => {
   })
 
   it('toggle flips isDark and persists to localStorage', () => {
-    mockMatchMedia(false)
+    mockMatchMedia(true)
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider })
-    expect(result.current.isDark).toBe(true)
     act(() => result.current.toggle())
     expect(result.current.isDark).toBe(false)
     expect(localStorage.getItem('theme')).toBe('light')
@@ -68,14 +67,14 @@ describe('useTheme', () => {
     expect(localStorage.getItem('theme')).toBe('dark')
   })
 
-  it('stays dark on OS changes when no explicit preference is saved', () => {
+  it('follows OS changes until a preference is saved', () => {
     const { triggerChange } = mockMatchMedia(false)
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider })
-    expect(result.current.isDark).toBe(true)
     act(() => triggerChange(true))
     expect(result.current.isDark).toBe(true)
-    act(() => triggerChange(false))
-    expect(result.current.isDark).toBe(true)
+    act(() => result.current.toggle())
+    act(() => triggerChange(true))
+    expect(result.current.isDark).toBe(false)
   })
 
   it('ignores OS changes when user has an explicit preference', () => {
@@ -87,7 +86,7 @@ describe('useTheme', () => {
   })
 
   it('shares one theme state across all consumers under the provider', () => {
-    mockMatchMedia(false)
+    mockMatchMedia(true)
     // Two separate useTheme() calls, as in AppShell and ChartsPage
     const { result } = renderHook(() => ({ shell: useTheme(), charts: useTheme() }), {
       wrapper: ThemeProvider,

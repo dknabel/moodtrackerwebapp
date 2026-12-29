@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { format } from 'date-fns'
 import { TodayPage } from './TodayPage'
+import { ThemeProvider } from '../ThemeProvider'
+import { useFields } from '../../hooks/useFields'
 import type { CustomField } from '../../lib/database.types'
 
 const field = (over: Partial<CustomField>): CustomField => ({
@@ -20,57 +22,99 @@ vi.mock('../../hooks/useDailyLog', () => ({
 }))
 vi.mock('../../hooks/useFields', () => ({
   useFields: vi.fn(() => ({
-    activeFields: [field({}), field({ id: 'f2', name: 'Meditated', type: 'toggle', config: {}, sort_order: 1 })],
+    activeFields: [field({ id: 'f2', name: 'Meditated', type: 'toggle', config: {} }), field({ sort_order: 1 })],
     fields: [], loading: false, error: null,
   })),
 }))
 vi.mock('../../hooks/useFieldValues', () => ({
   useFieldValues: vi.fn(() => ({ values: { f1: 7 }, loading: false, error: null, saveAll: mockSaveAll })),
 }))
-vi.mock('./MedsSection', () => ({ MedsSection: () => <div>meds-section</div> }))
-vi.mock('./SleepSection', () => ({ SleepSection: () => <div>sleep-section</div> }))
+const desktop = vi.hoisted(() => ({ on: false }))
+vi.mock('../../hooks/useIsDesktop', () => ({ useIsDesktop: () => desktop.on }))
+const useFieldValuesBulk = vi.hoisted(() => vi.fn())
+vi.mock('../../hooks/useFieldValuesBulk', () => ({ useFieldValuesBulk }))
+useFieldValuesBulk.mockReturnValue({ values: [], loading: false, error: null })
+vi.mock('../../hooks/useMedications', () => ({
+  useMedications: () => ({ medications: [], loading: false, error: null }),
+}))
+vi.mock('../../hooks/useMedicationLogs', () => ({
+  useMedicationLogs: () => ({ logs: [], loading: false, error: null, setTaken: vi.fn() }),
+}))
+vi.mock('../../lib/supabase', () => ({ supabase: {} }))
 
 beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 
-const renderPage = () => render(<MemoryRouter><TodayPage /></MemoryRouter>)
+const rows = () => screen.getAllByRole('button').filter(b => b.hasAttribute('aria-controls'))
+
+const renderPage = () => render(<ThemeProvider><MemoryRouter><TodayPage /></MemoryRouter></ThemeProvider>)
 
 const renderAt = (path: string) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <ThemeProvider><MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/" element={<div>HOME</div>} />
         <Route path="/log/:date" element={<TodayPage />} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter></ThemeProvider>
   )
 
 describe('TodayPage', () => {
-  it('renders a section per active field in order', () => {
+  it('asks for mood first, then the other answers, sleep and medications', () => {
     renderPage()
-    // The Section eyebrow heading and the field widget's own label both show
-    // the field name, so multiples are expected here.
-    expect(screen.getAllByText('Mood').length).toBeGreaterThan(0)
-    expect(screen.getByText('Meditated')).toBeInTheDocument()
-    expect(screen.getByText('sleep-section')).toBeInTheDocument()
-    expect(screen.getByText('meds-section')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How was today?' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '7 of 10' })).toHaveAttribute('aria-checked', 'true')
+    expect(rows().map(r => r.textContent)).toEqual(['MeditatedNot set', 'SleepNot set', 'MedicationsNone added'])
   })
 
-  it('initializes field widgets from stored values', () => {
+  it('opens one answer at a time', async () => {
     renderPage()
-    expect(screen.getByRole('slider')).toHaveValue('7')
+    await userEvent.click(rows()[0])
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument()
+    await userEvent.click(rows()[1])
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Woke up')).toBeInTheDocument()
+  })
+
+  it('saves nothing for a mood that was cleared', async () => {
+    vi.useFakeTimers()
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(mockSaveAll).toHaveBeenCalledWith({ f1: null, f2: null })
+  })
+
+  it('loads the year only on a wide screen, and shows the mood being picked', () => {
+    renderPage()
+    expect(useFieldValuesBulk).not.toHaveBeenCalled()
+    cleanup()
+    desktop.on = true
+    renderPage()
+    desktop.on = false
+    expect(useFieldValuesBulk).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'f1')
+    expect(screen.getByRole('img', { name: /1 day with a mood, average 7.0/ })).toBeInTheDocument()
+  })
+
+  it('still works when nothing can stand for mood', () => {
+    vi.mocked(useFields).mockReturnValueOnce({
+      activeFields: [field({ id: 'f2', name: 'Meditated', type: 'toggle', config: {} })],
+      fields: [], loading: false, error: null,
+    } as unknown as ReturnType<typeof useFields>)
+    renderPage()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(rows()).toHaveLength(3)
   })
 
   it('autosaves sleep columns and field values after edits settle', async () => {
     vi.useFakeTimers()
     renderPage()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('radio', { name: '9 of 10' }))
     expect(mockSave).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: false })
+    expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: null })
     const sleepPayload = mockSave.mock.calls[0][0]
     expect(sleepPayload).toEqual({
-      bedtime: null, wake_time: null, sleep_hours: null, sleep_quality: 3, tonight_bedtime: null,
+      bedtime: null, wake_time: null, sleep_hours: null, sleep_quality: null, tonight_bedtime: null,
     })
     expect(sleepPayload).not.toHaveProperty('mood_rating')
   })
@@ -79,9 +123,9 @@ describe('TodayPage', () => {
     // Real timers: unmount happens well before the 1s debounce fires, so a
     // save here proves the unmount flush ran.
     const { unmount } = renderPage()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('radio', { name: '9 of 10' }))
     unmount()
-    await waitFor(() => expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: false }))
+    await waitFor(() => expect(mockSaveAll).toHaveBeenCalledWith({ f1: 9, f2: null }))
   })
 
   it('does not save when nothing has been edited', async () => {
@@ -94,15 +138,16 @@ describe('TodayPage', () => {
     expect(mockSaveAll).not.toHaveBeenCalled()
   })
 
-  it('shows the save error with a Retry button when saving fails', async () => {
+  it('shows the save error with a way to try again when saving fails', async () => {
     vi.useFakeTimers()
     mockSaveAll.mockResolvedValueOnce({ error: 'boom' })
     renderPage()
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('radio', { name: '9 of 10' }))
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    expect(screen.getByText(/boom/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('boom')
+    expect(screen.getByRole('banner')).not.toContainElement(screen.getByRole('alert'))
     vi.useRealTimers()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.queryByText(/boom/)).not.toBeInTheDocument())
     expect(mockSaveAll).toHaveBeenCalledTimes(2)
   })
@@ -119,14 +164,15 @@ describe('TodayPage date param validation', () => {
     expect(screen.getByText('HOME')).toBeInTheDocument()
   })
 
-  it('renders a friendly heading for a valid past date', () => {
+  it('asks about that day for a past date', () => {
     renderAt('/log/2026-06-15')
-    expect(screen.getByRole('heading', { name: /Jun 15/ })).toBeInTheDocument()
+    expect(screen.getByText('Monday, June 15')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How was this day?' })).toBeInTheDocument()
   })
 
-  it('shows "Today" for the current date', () => {
+  it('asks about today for the current date', () => {
     renderAt(`/log/${format(new Date(), 'yyyy-MM-dd')}`)
-    expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'How was today?' })).toBeInTheDocument()
   })
 })
 
@@ -134,13 +180,13 @@ describe('TodayPage date navigation', () => {
   it('steps back one day with the previous arrow', async () => {
     renderAt('/log/2026-06-15')
     await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
-    expect(screen.getByRole('heading', { name: /Jun 14/ })).toBeInTheDocument()
+    expect(screen.getByText(/June 14/)).toBeInTheDocument()
   })
 
   it('steps forward one day with the next arrow', async () => {
     renderAt('/log/2026-06-15')
     await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
-    expect(screen.getByRole('heading', { name: /Jun 16/ })).toBeInTheDocument()
+    expect(screen.getByText(/June 16/)).toBeInTheDocument()
   })
 
   it('disables the next arrow on today', () => {
@@ -148,20 +194,20 @@ describe('TodayPage date navigation', () => {
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
   })
 
-  it('returns to today via the Today link', async () => {
+  it('returns to today via the link', async () => {
     renderAt('/log/2026-06-15')
-    await userEvent.click(screen.getByRole('button', { name: 'Today' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to today' }))
     expect(screen.getByText('HOME')).toBeInTheDocument()
   })
 
-  it('hides the Today link when already on today', () => {
+  it('hides the link when already on today', () => {
     renderPage()
-    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back to today' })).not.toBeInTheDocument()
   })
 
   it('jumps to a chosen date with the date picker', async () => {
     renderAt('/log/2026-06-15')
     fireEvent.change(screen.getByLabelText('Choose date'), { target: { value: '2026-06-10' } })
-    expect(await screen.findByRole('heading', { name: /Jun 10/ })).toBeInTheDocument()
+    expect(await screen.findByText(/June 10/)).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculateSleepHours } from './sleep'
+import { calculateSleepHours, hasSleepAnswer } from './sleep'
 
 describe('calculateSleepHours', () => {
   it('calculates hours for a typical overnight sleep', () => {
@@ -17,4 +17,11 @@ describe('calculateSleepHours', () => {
   it('returns 0 when bedtime equals wake time', () => {
     expect(calculateSleepHours('08:00', '08:00')).toBe(0)
   })
+})
+
+describe('hasSleepAnswer', () => {
+  const none = { wake_time: null, sleep_hours: null, sleep_quality: null, tonight_bedtime: null }
+  it('is false when nothing is filled in', () => expect(hasSleepAnswer(none)).toBe(false))
+  it.each([{ wake_time: '07:00' }, { sleep_hours: 0 }, { sleep_quality: 3 }, { tonight_bedtime: '23:00' }])(
+    'is true for %o', answer => expect(hasSleepAnswer({ ...none, ...answer })).toBe(true))
 })

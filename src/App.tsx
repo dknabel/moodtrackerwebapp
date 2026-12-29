@@ -13,11 +13,11 @@ import { RemindersPage } from './components/reminders/RemindersPage'
 
 export function App() {
   useOAuthDeepLink()
-  const { session, loading, isPasswordRecovery, signOut } = useAuth()
+  const { session, loading, isPasswordRecovery } = useAuth()
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-bg text-faint">
+      <div className="min-h-[100dvh] flex items-center justify-center text-muted">
         Loading…
       </div>
     )
@@ -27,16 +27,16 @@ export function App() {
     return <AuthPage initialMode={isPasswordRecovery ? 'reset-password' : 'sign-in'} />
   }
 
-  return <AuthenticatedApp signOut={signOut} />
+  return <AuthenticatedApp />
 }
 
-function AuthenticatedApp({ signOut }: { signOut: () => void }) {
+function AuthenticatedApp() {
   useNotificationSync()
 
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <AppShell signOut={signOut}>
+        <AppShell>
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/log/:date" element={<TodayPage />} />

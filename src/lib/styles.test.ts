@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { focusRing, btnPrimary, btnSecondary, linkText, eyebrow } from './styles'
+import * as styles from './styles'
 
-describe('style helpers', () => {
-  it('uses signal tokens, never legacy palette colors', () => {
-    // Word boundaries keep 'red' from matching inside words like 'expired'.
-    const legacy = /\b(blue|gray|slate|zinc|neutral|sky|stone|red|green|clay|paper)\b/
-    for (const cls of [focusRing, btnPrimary, btnSecondary, linkText, eyebrow]) {
-      expect(cls).not.toMatch(legacy)
+describe('shared styles', () => {
+  it('never uses raw colours, only named tokens', () => {
+    for (const value of Object.values(styles)) {
+      expect(value).not.toMatch(/#[0-9a-f]{3,8}|(gray|slate|blue|red|orange)-\d/i)
     }
-    expect(focusRing).toContain('ring-signal')
-    expect(btnPrimary).toContain('bg-signal')
-    expect(btnPrimary).toContain('animate-breathe')
+  })
+  it('keeps touch targets at least 44px high', () => {
+    for (const value of [styles.btnPrimary, styles.btnSecondary, styles.btnQuiet, styles.choice, styles.input]) {
+      expect(value).toContain('min-h-11')
+    }
   })
 })

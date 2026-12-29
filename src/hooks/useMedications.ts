@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { Medication } from '../lib/database.types'
+import { refreshNotifications } from './useNotificationSync'
 import { useSupabaseQuery } from './useSupabaseQuery'
 
 interface MedData {
@@ -41,6 +42,7 @@ export function useMedications() {
       .single()
     if (error) return error.message
     if (updated) mutate(m => (m ?? []).map(med => med.id === id ? updated : med))
+    void refreshNotifications()
     return null
   }
 
@@ -48,6 +50,7 @@ export function useMedications() {
     const { error } = await supabase.from('medications').update({ active: false }).eq('id', id)
     if (error) return error.message
     mutate(m => (m ?? []).filter(med => med.id !== id))
+    void refreshNotifications()
     return null
   }
 

@@ -23,8 +23,8 @@ describe('SignInForm', () => {
     vi.mocked(supabase.auth.signInWithPassword).mockResolvedValue({ data: { user: {} as User, session: {} as Session }, error: null })
 
     render(<SignInForm onForgotPassword={vi.fn()} />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'user@example.com')
-    await userEvent.type(screen.getByPlaceholderText(/^password$/i), 'secret123')
+    await userEvent.type(screen.getByLabelText('Email'), 'user@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'secret123')
     await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
 
     await waitFor(() => {
@@ -42,8 +42,8 @@ describe('SignInForm', () => {
     })
 
     render(<SignInForm onForgotPassword={vi.fn()} />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'user@example.com')
-    await userEvent.type(screen.getByPlaceholderText(/^password$/i), 'wrong')
+    await userEvent.type(screen.getByLabelText('Email'), 'user@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong')
     await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
 
     await waitFor(() => {
@@ -64,8 +64,8 @@ describe('SignInForm', () => {
       error: new AuthError('Invalid login credentials'),
     })
     render(<SignInForm onForgotPassword={vi.fn()} />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'user@example.com')
-    await userEvent.type(screen.getByPlaceholderText(/^password$/i), 'wrong')
+    await userEvent.type(screen.getByLabelText('Email'), 'user@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong')
     await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
     await waitFor(() => {
       expect(screen.getByText(/invalid login credentials/i)).toBeInTheDocument()
@@ -79,8 +79,8 @@ describe('SignInForm', () => {
       error: new AuthError('Invalid email format'),
     })
     render(<SignInForm onForgotPassword={vi.fn()} />)
-    await userEvent.type(screen.getByPlaceholderText(/your@email/i), 'user@example.com')
-    await userEvent.type(screen.getByPlaceholderText(/^password$/i), 'pass')
+    await userEvent.type(screen.getByLabelText('Email'), 'user@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'pass')
     await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
     await waitFor(() => {
       expect(screen.getByText(/invalid email format/i)).toBeInTheDocument()

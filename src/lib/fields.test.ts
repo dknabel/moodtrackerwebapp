@@ -1,6 +1,7 @@
+import type { FieldConfig, FieldType } from './database.types'
 import { describe, it, expect } from 'vitest'
 import {
-  DEFAULT_FIELDS, defaultFieldValue, isCompatibleValue, numericValue,
+  DEFAULT_FIELDS, answerSummary, emptyFieldValue, isCompatibleValue, numericValue,
   displayValue, isCompatibleTypeChange, isEmptyValue, validateField,
 } from './fields'
 
@@ -12,15 +13,34 @@ describe('DEFAULT_FIELDS', () => {
   })
 })
 
-describe('defaultFieldValue', () => {
-  it('uses the slider midpoint (floored)', () => {
-    expect(defaultFieldValue({ type: 'slider', config: { min: 1, max: 10 } })).toBe(5)
+describe('answerSummary', () => {
+  const f = (type: FieldType, config: FieldConfig = {}) => ({ type, config })
+  it.each([
+    [f('slider'), 7, '7 of 10'],
+    [f('slider', { min: 0, max: 5 }), 0, '0 of 5'],
+    [f('number', { unit: 'cups' }), 3, '3 cups'],
+    [f('number'), 0, '0'],
+    [f('toggle'), false, 'No'],
+    [f('text'), 'a good day', 'Written'],
+    [f('tags', { options: ['Work'] }), ['Work', 'Rest'], 'Work, Rest'],
+    [f('slider'), null, ''],
+    [f('text'), '  ', ''],
+    [f('tags'), [], ''],
+    [f('slider'), 'was a note', ''],
+  ])('sums up %o with %o as "%s"', (field, value, expected) => {
+    expect(answerSummary(field, value)).toBe(expected)
   })
-  it('defaults number to 0, toggle to false, text to "", tags to []', () => {
-    expect(defaultFieldValue({ type: 'number', config: {} })).toBe(0)
-    expect(defaultFieldValue({ type: 'toggle', config: {} })).toBe(false)
-    expect(defaultFieldValue({ type: 'text', config: {} })).toBe('')
-    expect(defaultFieldValue({ type: 'tags', config: { options: ['a'] } })).toEqual([])
+})
+
+describe('emptyFieldValue', () => {
+  it('leaves scales, numbers and toggles unanswered', () => {
+    expect(emptyFieldValue('slider')).toBeNull()
+    expect(emptyFieldValue('number')).toBeNull()
+    expect(emptyFieldValue('toggle')).toBeNull()
+  })
+  it('starts text and tags empty', () => {
+    expect(emptyFieldValue('text')).toBe('')
+    expect(emptyFieldValue('tags')).toEqual([])
   })
 })
 

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { X } from 'lucide-react'
 import type { Medication } from '../../lib/database.types'
-import { useModal } from '../../hooks/useModal'
-import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { focusRing, btnPrimary } from '../../lib/styles'
 import { formatTime } from '../../lib/dates'
+import { btnPrimary, btnQuiet, linkText } from '../../lib/styles'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { LabeledInput } from '../ui/LabeledInput'
+import { Sheet } from '../ui/Sheet'
 
 interface MedData {
   name: string
@@ -20,201 +20,119 @@ interface Props {
   onClose: () => void
 }
 
-const EMPTY = { name: '', dose: '', scheduled_time: '' }
+interface MedFormProps {
+  initial: MedData
+  submitLabel: string
+  onSubmit: (data: MedData) => Promise<string | null>
+  /** Called after saving, and when cancelled. */
+  onDone: () => void
+  /** Left out when there is nothing to go back to. */
+  canCancel: boolean
+  onRemove?: () => void
+}
 
-export function ManageMedsModal({ medications, onAdd, onUpdate, onDeactivate, onClose }: Props) {
-  const [addForm, setAddForm] = useState(EMPTY)
-  const [editId, setEditId] = useState<string | null>(null)
-  const [editForm, setEditForm] = useState(EMPTY)
-  const [addError, setAddError] = useState<string | null>(null)
-  const [editError, setEditError] = useState<string | null>(null)
-  const [listError, setListError] = useState<string | null>(null)
-  const [confirmMed, setConfirmMed] = useState<Medication | null>(null)
-  const dialogRef = useModal(onClose)
+function MedForm({ initial, submitLabel, onSubmit, onDone, canCancel, onRemove }: MedFormProps) {
+  const [name, setName] = useState(initial.name)
+  const [dose, setDose] = useState(initial.dose)
+  const [time, setTime] = useState(initial.scheduled_time?.slice(0, 5) ?? '')
+  const [error, setError] = useState<string | null>(null)
 
-  const handleAdd = async () => {
-    if (!addForm.name.trim() || !addForm.dose.trim()) return
-    setAddError(null)
-    const error = await onAdd({
-      name: addForm.name.trim(),
-      dose: addForm.dose.trim(),
-      scheduled_time: addForm.scheduled_time || null,
-    })
-    if (error) {
-      setAddError(error)
-      return
-    }
-    setAddForm(EMPTY)
-  }
-
-  const startEdit = (med: Medication) => {
-    setEditId(med.id)
-    setEditForm({ name: med.name, dose: med.dose, scheduled_time: med.scheduled_time ?? '' })
-    setEditError(null)
-  }
-
-  const handleSaveEdit = async () => {
-    if (!editId) return
-    setEditError(null)
-    const error = await onUpdate(editId, {
-      name: editForm.name.trim(),
-      dose: editForm.dose.trim(),
-      scheduled_time: editForm.scheduled_time || null,
-    })
-    if (error) {
-      setEditError(error)
-      return
-    }
-    setEditId(null)
-  }
-
-  const confirmDeactivate = async (med: Medication) => {
-    setListError(null)
-    const error = await onDeactivate(med.id)
-    if (error) setListError(error)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    const problem = await onSubmit({ name: name.trim(), dose: dose.trim(), scheduled_time: time || null })
+    if (problem) setError(problem)
+    else onDone()
   }
 
   return (
-    <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end z-50"
-      onClick={onClose}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="manage-meds-title"
-        className="bg-surface w-full max-h-[80vh] rounded-t-2xl border-t border-x border-line p-6 flex flex-col gap-4 overflow-y-auto"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex justify-between items-center">
-          <h2 id="manage-meds-title" className="font-sans font-medium text-lg text-ink">Manage Medications</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className={`p-2 -m-2 text-faint rounded-lg ${focusRing}`}
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {medications.map(med =>
-            editId === med.id ? (
-              <div key={med.id} className="flex flex-col gap-2 p-3 bg-surface border border-line rounded-lg">
-                <input
-                  className="border border-line bg-surface text-ink rounded p-2 text-sm"
-                  value={editForm.name}
-                  onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="Name"
-                />
-                <input
-                  className="border border-line bg-surface text-ink rounded p-2 text-sm"
-                  value={editForm.dose}
-                  onChange={e => setEditForm(f => ({ ...f, dose: e.target.value }))}
-                  placeholder="Dose"
-                />
-                <input
-                  type="time"
-                  className="border border-line bg-surface text-ink rounded p-2 text-sm"
-                  value={editForm.scheduled_time}
-                  onChange={e => setEditForm(f => ({ ...f, scheduled_time: e.target.value }))}
-                />
-                {editError && (
-                  <p className="text-danger text-xs">{editError}</p>
-                )}
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleSaveEdit}
-                    className={`flex-1 ${btnPrimary}`}
-                  >
-                    Save
-                  </button>
-                  <button
-                    onClick={() => setEditId(null)}
-                    className="flex-1 border border-line rounded p-2 text-sm text-muted"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div key={med.id} className="flex items-center justify-between p-3 bg-surface border border-line rounded-lg">
-                <div>
-                  <p className="font-medium text-ink text-sm">{med.name}</p>
-                  <p className="text-xs text-faint">
-                    <span>{med.dose}</span>
-                    {med.scheduled_time && <span> @ {formatTime(med.scheduled_time)}</span>}
-                  </p>
-                </div>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => startEdit(med)}
-                    className={`text-signal text-sm rounded ${focusRing}`}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => setConfirmMed(med)}
-                    className={`text-danger text-sm rounded ${focusRing}`}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            )
-          )}
-          {listError && (
-            <p className="text-danger text-xs">{listError}</p>
-          )}
-        </div>
-
-        <div className="border-t border-line pt-4 flex flex-col gap-2">
-          <p className="text-sm font-medium text-muted">Add medication</p>
-          <input
-            className="border border-line bg-surface text-ink rounded p-2 text-sm"
-            value={addForm.name}
-            onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
-            placeholder="Name (required)"
-          />
-          <input
-            className="border border-line bg-surface text-ink rounded p-2 text-sm"
-            value={addForm.dose}
-            onChange={e => setAddForm(f => ({ ...f, dose: e.target.value }))}
-            placeholder="Dose (required)"
-          />
-          <input
-            type="time"
-            className="border border-line bg-surface text-ink rounded p-2 text-sm"
-            value={addForm.scheduled_time}
-            onChange={e => setAddForm(f => ({ ...f, scheduled_time: e.target.value }))}
-          />
-          {addError && (
-            <p className="text-danger text-xs">{addError}</p>
-          )}
-          <button
-            onClick={handleAdd}
-            disabled={!addForm.name.trim() || !addForm.dose.trim()}
-            className={`w-full ${btnPrimary}`}
-          >
-            Add
-          </button>
-        </div>
-
-        {confirmMed && (
-          <ConfirmDialog
-            title={`Remove ${confirmMed.name}?`}
-            message="Past history is kept."
-            confirmLabel="Remove"
-            onConfirm={() => {
-              const med = confirmMed
-              setConfirmMed(null)
-              void confirmDeactivate(med)
-            }}
-            onCancel={() => setConfirmMed(null)}
-          />
-        )}
+    <form onSubmit={e => void submit(e)} className="flex flex-col gap-4 border-b border-line pb-5 pt-3">
+      <LabeledInput label="Name" value={name} onChange={setName} />
+      <LabeledInput label="Dose" value={dose} onChange={setDose} />
+      <LabeledInput label="Time (optional)" type="time" value={time} onChange={setTime} />
+      {error && <p role="alert" className="text-danger">Couldn't save: {error}</p>}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <button type="submit" disabled={!name.trim() || !dose.trim()} className={btnPrimary}>{submitLabel}</button>
+        {canCancel && <button type="button" onClick={onDone} className={btnQuiet}>Cancel</button>}
+        {onRemove && <button type="button" onClick={onRemove} className={`${btnQuiet} ml-auto !text-danger`}>Remove</button>}
       </div>
-    </div>
+    </form>
+  )
+}
+
+const EMPTY: MedData = { name: '', dose: '', scheduled_time: null }
+
+export function ManageMedsModal({ medications, onAdd, onUpdate, onDeactivate, onClose }: Props) {
+  /** A medication's id, or "new". */
+  const [editing, setEditing] = useState<string | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Medication | null>(null)
+  const none = medications.length === 0
+
+  const remove = async (med: Medication) => {
+    setListError(null)
+    const error = await onDeactivate(med.id)
+    if (error) setListError(error)
+    else setEditing(null)
+  }
+
+  return (
+    <Sheet title="Edit medications" onClose={onClose}>
+      {medications.map(med =>
+        editing === med.id ? (
+          <MedForm
+            key={med.id}
+            initial={med}
+            submitLabel="Save changes"
+            onSubmit={data => onUpdate(med.id, data)}
+            onDone={() => setEditing(null)}
+            canCancel
+            onRemove={() => setRemoving(med)}
+          />
+        ) : (
+          <div key={med.id} className="flex min-h-[60px] items-center gap-4 border-b border-line">
+            <div className="min-w-0 flex-1 py-2">
+              <p className="break-words font-semibold">{med.name}</p>
+              <p className="break-words text-[15px] text-muted">
+                {[med.dose, med.scheduled_time && formatTime(med.scheduled_time)].filter(Boolean).join(', ')}
+              </p>
+            </div>
+            <button type="button" onClick={() => setEditing(med.id)} aria-label={`Edit ${med.name}`} className={`min-h-11 ${linkText}`}>
+              Edit
+            </button>
+          </div>
+        )
+      )}
+      {listError && <p role="alert" className="mt-3 text-danger">Couldn't save: {listError}</p>}
+
+      {none || editing === 'new' ? (
+        <MedForm
+          key={`new-${medications.length}`}
+          initial={EMPTY}
+          submitLabel="Add"
+          onSubmit={onAdd}
+          onDone={() => setEditing(null)}
+          canCancel={!none}
+        />
+      ) : (
+        <button type="button" onClick={() => setEditing('new')} className={`mt-3 min-h-11 ${linkText}`}>
+          Add a medication
+        </button>
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          message="Past history is kept."
+          confirmLabel="Remove"
+          onConfirm={() => {
+            const med = removing
+            setRemoving(null)
+            void remove(med)
+          }}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+    </Sheet>
   )
 }

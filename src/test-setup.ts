@@ -47,3 +47,6 @@ beforeEach(() => {
   // (the store is module-level; useTheme.test.ts also calls clear() in its own beforeEach, which is redundant but harmless)
   localStorage.clear()
 })
+
+// jsdom has no layout, so it leaves this out.
+Element.prototype.scrollIntoView ??= () => {}

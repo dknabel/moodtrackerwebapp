@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { RemindersPage } from './RemindersPage'
 import type { Reminder, Medication } from '../../lib/database.types'
 
@@ -20,17 +21,18 @@ const mockAddReminder = vi.fn().mockResolvedValue(null)
 const mockUpdateReminder = vi.fn().mockResolvedValue(null)
 const mockDeleteReminder = vi.fn().mockResolvedValue(null)
 let remindersState: Reminder[]
+let loadError: string | null = null
 
 vi.mock('../../hooks/useReminders', () => ({
   useReminders: () => ({
-    reminders: remindersState,
+    reminders: remindersState, loading: false, error: loadError,
     addReminder: mockAddReminder,
     updateReminder: mockUpdateReminder,
     deleteReminder: mockDeleteReminder,
   }),
 }))
 vi.mock('../../hooks/useMedications', () => ({
-  useMedications: () => ({ medications: [med] }),
+  useMedications: () => ({ medications: [med], loading: false, error: null }),
 }))
 
 const mockIsNativePlatform = vi.fn(() => true)
@@ -45,78 +47,107 @@ beforeEach(() => {
   mockIsNativePlatform.mockReturnValue(true)
   mockRequestPermission.mockResolvedValue(true)
   remindersState = [dailyReminder]
+  loadError = null
 })
 
+const renderPage = () => render(<MemoryRouter><RemindersPage /></MemoryRouter>)
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const toggle = (name: string) => fireEvent.click(screen.getByRole('switch', { name }))
+
 describe('RemindersPage', () => {
-  it('lists existing daily log reminders', () => {
-    render(<RemindersPage />)
-    expect(screen.getByDisplayValue('Evening check-in')).toBeInTheDocument()
+  it('lists check-ins and medications with their times', () => {
+    remindersState = [dailyReminder, medReminder]
+    renderPage()
+    expect(screen.getByRole('button', { name: '9:00 PM Evening check-in' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '8:00 AM Lithium, 300mg' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Lithium at 8:00 AM' })).toBeChecked()
   })
 
-  it('lists every active medication with a reminder row', () => {
-    render(<RemindersPage />)
-    expect(screen.getByText('Lithium')).toBeInTheDocument()
-  })
-
-  it('adds a daily log reminder when the add form is submitted', async () => {
-    render(<RemindersPage />)
-    fireEvent.change(screen.getByLabelText('New reminder time'), { target: { value: '09:00' } })
-    fireEvent.change(screen.getByLabelText('New reminder label'), { target: { value: 'Morning check-in' } })
-    fireEvent.click(screen.getByText('Add reminder'))
-
+  it('adds a check-in with a message', async () => {
+    renderPage()
+    click('Add a check-in')
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '09:00' } })
+    fireEvent.change(screen.getByLabelText('Message (optional)'), { target: { value: 'Morning check-in' } })
+    click('Add check-in')
     await waitFor(() => expect(mockAddReminder).toHaveBeenCalledWith({
       kind: 'daily_log', medication_id: null, time: '09:00', label: 'Morning check-in',
     }))
+    await waitFor(() => expect(screen.queryByLabelText('Time')).not.toBeInTheDocument())
   })
 
-  it('adds a daily reminder on web without requesting notification permission', async () => {
-    mockIsNativePlatform.mockReturnValue(false)
-    render(<RemindersPage />)
-    fireEvent.change(screen.getByLabelText('New reminder time'), { target: { value: '09:00' } })
-    fireEvent.click(screen.getByText('Add reminder'))
-
-    await waitFor(() => expect(mockAddReminder).toHaveBeenCalledWith({
-      kind: 'daily_log', medication_id: null, time: '09:00', label: null,
-    }))
-    expect(mockRequestPermission).not.toHaveBeenCalled()
+  it('writes an edit once, only when saved', async () => {
+    renderPage()
+    click(/Evening check-in/)
+    const message = screen.getByLabelText('Message (optional)')
+    message.focus()
+    fireEvent.change(message, { target: { value: 'E' } })
+    fireEvent.change(message, { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:15' } })
+    expect(mockUpdateReminder).not.toHaveBeenCalled()
+    click('Save changes')
+    await waitFor(() => expect(mockUpdateReminder).toHaveBeenCalledWith('r1', { time: '20:15', label: null }))
+    expect(mockUpdateReminder).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Evening check-in/ })).toHaveFocus())
   })
 
-  it('deletes a daily log reminder', async () => {
-    render(<RemindersPage />)
-    fireEvent.click(screen.getByLabelText('Delete Evening check-in reminder'))
+  it('deletes a check-in only after confirming', async () => {
+    renderPage()
+    click(/Evening check-in/)
+    click('Delete check-in')
+    expect(mockDeleteReminder).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(mockDeleteReminder).toHaveBeenCalledWith('r1'))
   })
 
-  it('creates a medication reminder pre-filled from scheduled_time when its toggle is turned on', async () => {
+  it('turns on a medication reminder at its scheduled time', async () => {
     remindersState = []
-    render(<RemindersPage />)
-    fireEvent.click(screen.getByLabelText('Remind me for Lithium'))
-
+    renderPage()
+    toggle('Lithium at 8:00 AM')
     await waitFor(() => expect(mockAddReminder).toHaveBeenCalledWith({
       kind: 'medication', medication_id: 'm1', time: '08:00', label: null,
     }))
   })
 
-  it('toggles an existing medication reminder off', async () => {
+  it('turns an existing reminder off without asking for permission', async () => {
     remindersState = [medReminder]
-    render(<RemindersPage />)
-    fireEvent.click(screen.getByLabelText('Remind me for Lithium'))
+    renderPage()
+    toggle('Lithium at 8:00 AM')
     await waitFor(() => expect(mockUpdateReminder).toHaveBeenCalledWith('r2', { enabled: false }))
+    expect(mockRequestPermission).not.toHaveBeenCalled()
   })
 
-  it('requests notification permission before enabling a reminder, and does not add it if denied', async () => {
+  it('explains what to do when notifications are refused', async () => {
     remindersState = []
     mockRequestPermission.mockResolvedValue(false)
-    render(<RemindersPage />)
-    fireEvent.click(screen.getByLabelText('Remind me for Lithium'))
-
-    await waitFor(() => expect(mockRequestPermission).toHaveBeenCalled())
+    renderPage()
+    toggle('Lithium at 8:00 AM')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Settings/)
     expect(mockAddReminder).not.toHaveBeenCalled()
   })
 
-  it('disables notification toggles on web (non-native)', () => {
+  it('says when a change could not be saved and keeps the form open', async () => {
+    mockUpdateReminder.mockResolvedValueOnce('offline')
+    renderPage()
+    click(/Evening check-in/)
+    click('Save changes')
+    expect(await screen.findByRole('alert')).toHaveTextContent('offline')
+    expect(screen.getByLabelText('Time')).toBeInTheDocument()
+  })
+
+  it('on the website, disables switches, says why, and still adds check-ins', async () => {
     mockIsNativePlatform.mockReturnValue(false)
-    render(<RemindersPage />)
-    expect(screen.getByLabelText('Remind me for Lithium')).toBeDisabled()
+    renderPage()
+    expect(screen.getByText('Reminders arrive on your phone. Turn them on in the iPhone or Android app.')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Lithium at 8:00 AM' })).toBeDisabled()
+    click('Add a check-in')
+    click('Add check-in')
+    await waitFor(() => expect(mockAddReminder).toHaveBeenCalled())
+    expect(mockRequestPermission).not.toHaveBeenCalled()
+  })
+
+  it('says when reminders could not be loaded', () => {
+    loadError = 'timeout'
+    renderPage()
+    expect(screen.getByRole('alert')).toHaveTextContent('timeout')
   })
 })

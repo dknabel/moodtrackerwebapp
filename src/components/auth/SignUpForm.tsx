@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LabeledInput } from '../ui/LabeledInput'
 import { supabase } from '../../lib/supabase'
 import { btnPrimary } from '../../lib/styles'
 
@@ -45,47 +46,26 @@ export function SignUpForm({ onSuccess, onSwitchToSignIn }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 w-full max-w-sm">
-      <input
-        type="email"
-        value={email}
-        onChange={e => setEmail(e.target.value)}
-        placeholder="your@email.com"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
-      <input
-        type="password"
-        value={password}
-        onChange={e => setPassword(e.target.value)}
-        placeholder="Password"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
-      <input
-        type="password"
-        value={confirm}
-        onChange={e => setConfirm(e.target.value)}
-        placeholder="Confirm password"
-        required
-        className="border border-line bg-surface text-ink placeholder-faint rounded-lg p-3 text-base focus:outline-none focus:ring-2 focus:ring-signal"
-      />
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+      <LabeledInput label="Email" type="email" autoComplete="email" required value={email} onChange={setEmail} />
+      <LabeledInput label="Password" type="password" autoComplete="new-password" required value={password} onChange={setPassword} />
+      <LabeledInput label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={setConfirm} />
       {error === 'already-exists' ? (
-        <p className="text-danger text-sm">
+        <p role="alert" className="text-danger">
           An account with this email already exists.{' '}
           <button type="button" onClick={onSwitchToSignIn} className="underline">
             Sign in instead?
           </button>
         </p>
       ) : error ? (
-        <p className="text-danger text-sm">{error}</p>
+        <p role="alert" className="text-danger">{error}</p>
       ) : null}
       <button
         type="submit"
         disabled={loading}
         className={`${btnPrimary} w-full`}
       >
-        {loading ? 'Creating account…' : 'Create account'}
+        {loading ? 'Creating account' : 'Create account'}
       </button>
     </form>
   )

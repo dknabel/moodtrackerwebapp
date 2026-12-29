@@ -73,6 +73,34 @@ describe('useFieldValues', () => {
     expect(mockDelete).not.toHaveBeenCalled()
   })
 
+  it('saveAll never writes unanswered fields and deletes cleared answers', async () => {
+    const { result } = renderHook(() => useFieldValues('2026-07-06'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => {
+      await result.current.saveAll({ f1: null, f2: 'note', f9: null })
+    })
+    expect(mockUpsert).toHaveBeenCalledWith(
+      [{ user_id: 'u1', field_id: 'f2', date: '2026-07-06', value: 'note' }],
+      { onConflict: 'field_id,date' }
+    )
+    expect(mockDeleteIn).toHaveBeenCalledWith('field_id', ['f1'])
+    expect(result.current.values).toEqual({ f2: 'note' })
+  })
+
+  it('deletes an answer cleared while the save that first wrote it was still running', async () => {
+    mockEqFetch.mockResolvedValue({ data: [], error: null })
+    const { result } = renderHook(() => useFieldValues('2026-07-06'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // The second save was queued before the first finished, so it holds the same function.
+    const { saveAll } = result.current
+    await act(async () => {
+      await saveAll({ f1: 7 })
+      await saveAll({ f1: null })
+    })
+    expect(mockDeleteIn).toHaveBeenCalledWith('field_id', ['f1'])
+    expect(result.current.values).toEqual({})
+  })
+
   it('saveAll surfaces upsert errors', async () => {
     upsertResponse = { error: { message: 'RLS violation' } }
     const { result } = renderHook(() => useFieldValues('2026-07-06'))

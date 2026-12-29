@@ -1,4 +1,4 @@
-import type { CustomField, FieldConfig, FieldType, FieldValueData } from './database.types'
+import type { CustomField, FieldAnswer, FieldConfig, FieldType, FieldValueData } from './database.types'
 
 export interface FieldData {
   name: string
@@ -16,21 +16,16 @@ export const DEFAULT_FIELDS: FieldData[] = [
   { name: 'Gratitude', type: 'text', config: {} },
 ]
 
-export function defaultFieldValue(field: Pick<CustomField, 'type' | 'config'>): FieldValueData {
-  switch (field.type) {
-    case 'slider': {
-      const min = field.config.min ?? 1
-      const max = field.config.max ?? 10
-      return Math.floor((min + max) / 2)
-    }
-    case 'number': return 0
-    case 'toggle': return false
+/** The unanswered state for a field. Nothing here is ever written to the database. */
+export function emptyFieldValue(type: FieldType): FieldAnswer {
+  switch (type) {
     case 'text': return ''
     case 'tags': return []
+    default: return null
   }
 }
 
-export function isCompatibleValue(type: FieldType, value: FieldValueData): boolean {
+export function isCompatibleValue(type: FieldType, value: FieldAnswer): boolean {
   switch (type) {
     case 'slider':
     case 'number': return typeof value === 'number'
@@ -65,13 +60,26 @@ export function displayValue(
   }
 }
 
+/** Short form of an answer for a row on Today; empty when unanswered. */
+export function answerSummary(
+  field: Pick<CustomField, 'type' | 'config'>,
+  value: FieldAnswer
+): string {
+  if (value === null || !isCompatibleValue(field.type, value)) return ''
+  switch (field.type) {
+    case 'slider': return `${value} of ${field.config.max ?? 10}`
+    case 'text': return (value as string).trim() ? 'Written' : ''
+    default: return displayValue(field, value)
+  }
+}
+
 export function isCompatibleTypeChange(from: FieldType, to: FieldType): boolean {
   const numeric = (t: FieldType) => t === 'slider' || t === 'number'
   return from === to || (numeric(from) && numeric(to))
 }
 
-export function isEmptyValue(value: FieldValueData): boolean {
-  return value === '' || (Array.isArray(value) && value.length === 0)
+export function isEmptyValue(value: FieldAnswer): value is null | '' | [] {
+  return value === null || value === '' || (Array.isArray(value) && value.length === 0)
 }
 
 export function validateField(data: FieldData, existingNames: string[]): string | null {

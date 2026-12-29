@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Mood Tracker',
         short_name: 'Mood',
         start_url: '/',
-        theme_color: '#0A0B0D',
-        background_color: '#0A0B0D',
+        theme_color: '#ECEAF1',
+        background_color: '#ECEAF1',
         display: 'standalone',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

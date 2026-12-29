@@ -72,6 +72,9 @@ export interface FieldConfig {
 
 export type FieldValueData = number | boolean | string | string[]
 
+/** An answer being edited; null means the person hasn't answered. Never stored. */
+export type FieldAnswer = FieldValueData | null
+
 export interface CustomField {
   id: string
   user_id: string

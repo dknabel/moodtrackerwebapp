@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom'
 import { useModal } from '../../hooks/useModal'
-import { btnSecondary, focusRing } from '../../lib/styles'
+import { btnSecondary, sectionTitle } from '../../lib/styles'
 
 interface ConfirmDialogProps {
   title: string
@@ -11,40 +12,35 @@ interface ConfirmDialogProps {
 
 export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) {
   const ref = useModal(onCancel)
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-6"
-      onClick={onCancel}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-5"
+      // Portals bubble through React, so keep clicks from closing a sheet underneath.
+      onClick={e => { e.stopPropagation(); onCancel() }}
     >
       <div
         ref={ref}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        className="bg-surface border border-line rounded-xl p-5 w-full max-w-sm flex flex-col gap-3 shadow-lg"
+        aria-describedby="confirm-dialog-message"
         onClick={e => e.stopPropagation()}
+        className="w-full max-w-sm rounded-xl bg-ground p-6 text-ink"
       >
-        <h2 id="confirm-dialog-title" className="font-sans font-medium text-lg text-ink tracking-[-0.01em]">
-          {title}
-        </h2>
-        <p className="text-sm text-muted">{message}</p>
-        <div className="flex gap-2 mt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            className={`flex-1 ${btnSecondary} ${focusRing}`}
-          >
-            Cancel
-          </button>
+        <h2 id="confirm-dialog-title" className={sectionTitle}>{title}</h2>
+        <p id="confirm-dialog-message" className="mt-2 text-muted">{message}</p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button type="button" onClick={onCancel} className={btnSecondary}>Cancel</button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`flex-1 bg-danger text-white rounded-full p-2 text-sm font-medium ${focusRing}`}
+            className="min-h-11 rounded-md bg-danger px-5 font-semibold text-ground"
           >
             {confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
