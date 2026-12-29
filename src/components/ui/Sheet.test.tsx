@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Sheet } from './Sheet'
 
@@ -11,6 +11,18 @@ describe('Sheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }))
     await userEvent.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes from the backdrop, but not when a drag that began inside ends there', () => {
+    const onClose = vi.fn()
+    render(<Sheet title="Edit" onClose={onClose}><input aria-label="Name" /></Sheet>)
+    const backdrop = screen.getByRole('dialog').parentElement!.parentElement!
+    fireEvent.pointerDown(screen.getByLabelText('Name'))
+    fireEvent.click(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.pointerDown(backdrop)
+    fireEvent.click(backdrop)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   describe('with the on-screen keyboard', () => {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useModal } from '../../hooks/useModal'
@@ -15,8 +15,14 @@ interface SheetProps {
 export function Sheet({ title, onClose, children }: SheetProps) {
   const ref = useModal(onClose)
   const areaRef = useVisibleArea()
+  // Selecting text and letting go outside the sheet also ends in a click on the backdrop.
+  const pressedOutside = useRef(false)
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-black/55" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 bg-black/55"
+      onPointerDown={e => { pressedOutside.current = !ref.current?.contains(e.target as Node) }}
+      onClick={() => { if (pressedOutside.current) onClose() }}
+    >
       <div ref={areaRef} className="absolute inset-x-0 top-0 flex h-full items-end desk:items-center desk:justify-center desk:p-6">
         <div
           ref={ref}
