@@ -46,6 +46,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 
 beforeEach(() => {
+  vi.resetModules()
   vi.clearAllMocks()
   mockIsNativePlatform.mockReturnValue(true)
   remindersResponse = { data: [dailyReminder] }
@@ -123,6 +124,37 @@ describe('useNotificationSync', () => {
 
     await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2))
     expect(mockSync).toHaveBeenLastCalledWith([])
+  })
+})
+
+describe('signing out', () => {
+  it('removes every scheduled notification', async () => {
+    const { useNotificationSync } = await import('./useNotificationSync')
+    const { unmount } = renderHook(() => useNotificationSync())
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1))
+    unmount()
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2))
+    expect(mockSync).toHaveBeenLastCalledWith([])
+  })
+
+  it('schedules nothing from reminders that were still loading', async () => {
+    let finish = () => {}
+    mockRemindersSelect.mockImplementationOnce(() =>
+      new Promise(resolve => { finish = () => resolve({ data: [dailyReminder] }) }))
+    const { useNotificationSync, refreshNotifications } = await import('./useNotificationSync')
+    const { unmount } = renderHook(() => useNotificationSync())
+    unmount()
+    finish()
+    await refreshNotifications()
+    expect(mockSync).toHaveBeenCalled()
+    for (const [scheduled] of mockSync.mock.calls) expect(scheduled).toEqual([])
+  })
+
+  it('schedules again after signing back in', async () => {
+    const { useNotificationSync } = await import('./useNotificationSync')
+    renderHook(() => useNotificationSync()).unmount()
+    renderHook(() => useNotificationSync())
+    await waitFor(() => expect(mockSync).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'r1' })]))
   })
 })
 

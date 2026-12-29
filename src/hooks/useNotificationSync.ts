@@ -28,13 +28,18 @@ export function buildScheduledReminders(reminders: Reminder[], medications: Medi
     })
 }
 
+let signedOut = false
+
 async function reconcile(): Promise<void> {
+  if (signedOut) return syncScheduledNotifications([])
   const [reminders, medications] = await Promise.all([
     supabase.from('reminders').select('*'),
     supabase.from('medications').select('*').eq('active', true),
   ])
   // A failed load is not an empty list: keep what the phone already has scheduled.
   if (reminders.error || medications.error) return
+  // Signing out while these loaded: the pass that follows clears the phone.
+  if (signedOut) return
   await syncScheduledNotifications(buildScheduledReminders(reminders.data ?? [], medications.data ?? []))
 }
 
@@ -68,6 +73,7 @@ export function useNotificationSync(): void {
   useEffect(() => {
     if (!isNativePlatform()) return
 
+    signedOut = false
     void refreshNotifications()
 
     let listener: { remove: () => void } | null = null
@@ -77,6 +83,11 @@ export function useNotificationSync(): void {
     }).then(handle => {
       listener = handle
     })
-    return () => { listener?.remove() }
+    // This runs on sign-out: the reminders name medications, so they must not stay on the phone.
+    return () => {
+      listener?.remove()
+      signedOut = true
+      void refreshNotifications()
+    }
   }, [])
 }
